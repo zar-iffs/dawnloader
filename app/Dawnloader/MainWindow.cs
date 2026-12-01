@@ -2,6 +2,7 @@
 // This file builds the window; MainWindow.Engine.cs connects it to the download engine.
 using System;
 using System.Collections.Generic;
+using System.IO;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -220,7 +221,10 @@ namespace Dawnloader
             clipBar = clipBox.Put(new ClipBar(), cp - 6, 62, cw - 2 * cp + 12, 44, Anchor.TopLR);
             clipBar.Changed += fin => ClipDragged(fin);
             tClipS = Box(); tClipS.Width = 80; tClipE = Box(); tClipE.Width = 80;
-            tClipS.TextChanged += (s, e) => ClipTyped(); tClipE.TextChanged += (s, e) => ClipTyped();
+            // the Text property (not TextChanged, which Avalonia raises later) so typed times are used at once
+            // and the window's own updates (clipSync) are not taken for typing
+            tClipS.PropertyChanged += (s, e) => { if (e.Property == TextBox.TextProperty) ClipTyped(); };
+            tClipE.PropertyChanged += (s, e) => { if (e.Property == TextBox.TextProperty) ClipTyped(); };
             ckExact = Check("Exact");
             Row(clipBox, cp, 108, 32, L("Start", Ty.Body, false, k => k.Muted), tClipS, 10, L("End", Ty.Body, false, k => k.Muted), tClipE, 12, ckExact);
             ToolTip.SetTip(ckExact, "On: cuts exactly at your times. The clip is re-encoded, which takes longer.\n" +
@@ -250,6 +254,9 @@ namespace Dawnloader
             txtOut.TextChanged += (s, e) => UpdateSummary();
             list = cQueue.Put(new QueueList(), M, Card.ContentTop, CW - 2 * M, oyy - 12 - Card.ContentTop, Anchor.All);
             list.SelectionChanged += () => SyncClip();
+            list.RowIcon += RowIcon; list.RowPill += r => DoAction(r.Item); list.RowMenu += ShowRowMenu;
+            list.RowDouble += r => { if (r.Item.DonePath != null && File.Exists(r.Item.DonePath)) ShowInFolder(r.Item.DonePath); else OpenFolder(); };
+            RowView.Busy = () => busy;
         }
 
         void PlaceTools()

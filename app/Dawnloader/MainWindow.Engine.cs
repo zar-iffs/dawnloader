@@ -51,7 +51,7 @@ namespace Dawnloader
             debounce.Tick += (s, e) => FlushLinks();
             txtLinks.TextChanged += (s, e) => { debounce.Stop(); debounce.Start(); };
 
-            UpdateToolsLabel();
+            UpdateToolsLabel(); SyncClip();
             Opened += (s, e) =>
             {
                 Engine.CheckVersion(age =>
@@ -222,9 +222,5 @@ namespace Dawnloader
         void UpdateOrInstall() { }
         void ShowLog() { }
         void PickCookiesFile() { }
-        void ClipWhole() { }
-        void ClipDragged(bool fin) { }
-        void ClipTyped() { }
-        void SyncClip() { }
     }
 }

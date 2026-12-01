@@ -45,6 +45,74 @@ namespace Dawnloader.Ui
         public Bitmap Thumb;
         public bool Selected, Hot;
         public event Action<RowView> Clicked;
+        public event Action<RowView, string, Rect> IconClicked;   // icon name, where it is (for a menu under it)
+        public event Action<RowView> PillClicked;
+        public static Func<bool> Busy = () => false;
+        string hotIcon; bool hotPill;
+
+        // icons at the right end of the row, left to right. "Show in folder" always shows; the rest on hover or when selected.
+        public List<string> IconNames()
+        {
+            var l = new List<string>(); var it = Item; bool free = !Busy();
+            if (free && Engine.InPlaylist(it)) l.Add("list");
+            if (free && Engine.Clippable(it)) l.Add("cut");
+            if (free && !it.ForceAgain && (it.Archived || it.Done || (it.IsPlaylist && it.PlHave > 0))) l.Add("refresh");
+            if (it.DonePath != null && File.Exists(it.DonePath)) l.Add("folder");
+            if (free) l.Add("clear");
+            return l;
+        }
+        public static string IconTip(Item it, string icon)
+        {
+            switch (icon)
+            {
+                case "list": return it.IsPlaylist ? "Playlist: download all, or only this video" : "In a playlist: download only this video, or the whole list";
+                case "cut": return it.HasClip ? "Change the clip (" + Clock(it.ClipStart) + " - " + Clock(it.ClipEnd) + ")" : "Download only a part (clip)";
+                case "refresh": return "Download again";
+                case "folder": return "Show in folder";
+                case "clear": return "Remove from list";
+            }
+            return "";
+        }
+        static string Clock(double sec) { return sec <= 0 ? "0:00" : Fmtx.Dur(sec); }
+        public static string Badge(Item it) { return it.HasClip ? "Clip" : ""; }
+        public static string ActionLabel(string a)
+        {
+            switch (a)
+            {
+                case "update": return "Update yt-dlp";
+                case "firefox": return "Use Firefox sign-in";
+                case "retry": return "Retry";
+            }
+            return null;    // "show" and "again" are row icons
+        }
+
+        bool Shown(string icon) { return icon == "folder" || Selected || Hot; }
+        List<KeyValuePair<string, Rect>> IconRects()
+        {
+            var res = new List<KeyValuePair<string, Rect>>(); var icons = IconNames();
+            double sz = 26, gap = 2, x = Bounds.Width - 6 - icons.Count * (sz + gap) + gap;
+            foreach (var n in icons) { res.Add(new KeyValuePair<string, Rect>(n, new Rect(x, (Bounds.Height - sz) / 2, sz, sz))); x += sz + gap; }
+            return res;
+        }
+        string IconAt(Point p, out Rect r)
+        {
+            r = default(Rect);
+            foreach (var kv in IconRects()) if (kv.Value.Contains(p) && Shown(kv.Key)) { r = kv.Value; return kv.Key; }
+            return null;
+        }
+        Rect PillRect()
+        {
+            string lab = ActionLabel(Item.Action); if (lab == null) return default(Rect);
+            double cellRight = Cols.Title(Bounds.Width) + Cols.Length + Cols.Size + Cols.Status;
+            double w = Math.Ceiling(Ty.Width(lab, Ty.Small, false)) + 18, h = 24;
+            return new Rect(cellRight - w - 6, (Bounds.Height - h) / 2, w, h);
+        }
+        bool PillLive { get { return Item.Action != "" && ActionLabel(Item.Action) != null && !Busy(); } }
+
+        public void Press(string icon)
+        {
+            foreach (var kv in IconRects()) if (kv.Key == icon) { if (IconClicked != null) IconClicked(this, icon, kv.Value); return; }
+        }
         public RowView(Item it) { Item = it; Height = Cols.RowH; it.Row = this; }
 
         public void Refresh()
@@ -86,11 +154,38 @@ namespace Dawnloader.Ui
                     Icons.Draw(g, Item.IsPlaylist ? "list" : "play", new Rect(tr.X + (tr.Width - s) / 2, tr.Y + (tr.Height - s) / 2, s, s), k.Hint);
                 }
             }
-            Cell(g, Item.TitleText, new Rect(Cols.ThumbW + 8, 0, tw - Cols.ThumbW - 16, H), k.Text, false, false);
+            double tx = Cols.ThumbW + 8;
+            string badge = Badge(Item);
+            if (badge != "")
+            {
+                double bw = Math.Ceiling(Ty.Width(badge, Ty.Small, false)) + 10, bh = 20; var br = new Rect(tx, (H - bh) / 2, bw, bh);
+                g.DrawRectangle(new SolidColorBrush(k.Soft), null, br, 5, 5);
+                Ty.DrawCenter(g, badge, Ty.Small, false, k.Muted, br);
+                tx += bw + 6;
+            }
+            Cell(g, Item.TitleText, new Rect(tx, 0, tw - tx - 8, H), k.Text, false, false);
             x = tw;
             Cell(g, Item.LenText, new Rect(x + 8, 0, Cols.Length - 16, H), k.Text, true, false); x += Cols.Length;
             Cell(g, Item.SizeText, new Rect(x + 8, 0, Cols.Size - 16, H), k.Text, true, false); x += Cols.Size;
-            Cell(g, Item.Status, new Rect(x + 8, 0, Cols.Status - 16, H), StatusColor(Item), false, Item.StatusKind == "bad");
+            var pr = PillRect();
+            double right = pr.Width > 0 ? pr.X - 6 : x + Cols.Status - 8;
+            Cell(g, Item.Status, new Rect(x + 8, 0, Math.Max(0, right - x - 8), H), StatusColor(Item), false, false);
+            if (pr.Width > 0)
+            {
+                bool off = Busy();
+                g.DrawRectangle(new SolidColorBrush(off ? k.Input : hotPill ? k.Soft : k.AccentTint), new Pen(new SolidColorBrush(off ? k.Line : k.Accent), 1), pr, 6, 6);
+                Ty.DrawCenter(g, ActionLabel(Item.Action), Ty.Small, false, off ? k.TextOff : k.Accent, pr);
+            }
+            foreach (var kv in IconRects())
+            {
+                if (!Shown(kv.Key)) continue;
+                var r = kv.Value; bool hot = kv.Key == hotIcon;
+                bool on = (kv.Key == "cut" && Item.HasClip) || (kv.Key == "list" && Item.IsPlaylist);
+                if (hot || on) g.DrawRectangle(new SolidColorBrush(hot ? k.Soft : k.AccentTint), null, r.Deflate(0.5), 6, 6);
+                Color c = hot || on || kv.Key == "folder" ? k.Accent : k.Muted;
+                if (kv.Key == "clear" && hot) c = k.Bad;
+                Icons.Draw(g, kv.Key, r.Deflate(5), c);
+            }
         }
 
         static void Cell(DrawingContext g, string s, Rect r, Color c, bool right, bool bold)
@@ -103,11 +198,36 @@ namespace Dawnloader.Ui
         }
 
         protected override void OnPointerEntered(PointerEventArgs e) { Hot = true; InvalidateVisual(); base.OnPointerEntered(e); }
-        protected override void OnPointerExited(PointerEventArgs e) { Hot = false; InvalidateVisual(); base.OnPointerExited(e); }
+        protected override void OnPointerExited(PointerEventArgs e) { Hot = false; hotIcon = null; hotPill = false; InvalidateVisual(); base.OnPointerExited(e); }
+        protected override void OnPointerMoved(PointerEventArgs e)
+        {
+            var p = e.GetPosition(this); Rect r;
+            string ic = IconAt(p, out r); bool pill = PillLive && PillRect().Contains(p);
+            if (ic != hotIcon || pill != hotPill)
+            {
+                hotIcon = ic; hotPill = pill; InvalidateVisual();
+                Cursor = new Cursor(ic != null || pill ? StandardCursorType.Hand : StandardCursorType.Arrow);
+                ToolTip.SetTip(this, ic != null ? IconTip(Item, ic) : string.IsNullOrEmpty(Item.Tip) ? null : Item.Tip);
+            }
+            base.OnPointerMoved(e);
+        }
         protected override void OnPointerReleased(PointerReleasedEventArgs e)
         {
-            if (e.InitialPressMouseButton == MouseButton.Left && Clicked != null) Clicked(this);
+            if (e.InitialPressMouseButton == MouseButton.Left)
+            {
+                var p = e.GetPosition(this); Rect r;
+                if (Clicked != null) Clicked(this);
+                string ic = IconAt(p, out r);
+                if (ic != null) { if (IconClicked != null) IconClicked(this, ic, r); }
+                else if (PillLive && PillRect().Contains(p) && PillClicked != null) PillClicked(this);
+            }
             base.OnPointerReleased(e);
+        }
+        public event Action<RowView> DoubleClicked;
+        protected override void OnPointerPressed(PointerPressedEventArgs e)
+        {
+            if (e.ClickCount == 2 && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && DoubleClicked != null) DoubleClicked(this);
+            base.OnPointerPressed(e);
         }
     }
 
@@ -117,6 +237,9 @@ namespace Dawnloader.Ui
         readonly ScrollViewer scroll;
         readonly TextBlock empty;
         public RowView SelectedRow { get; private set; }
+        public event Action<RowView, string, Rect> RowIcon;
+        public event Action<RowView> RowPill, RowDouble, RowMenu;
+        public void Reveal(RowView r) { r.BringIntoView(); }
         public event Action SelectionChanged;
 
         public QueueList()
@@ -150,7 +273,14 @@ namespace Dawnloader.Ui
             foreach (var it in items)
             {
                 var r = it.Row as RowView;
-                if (r == null) { r = new RowView(it); r.Clicked += Select; r.Refresh(); }
+                if (r == null)
+                {
+                    r = new RowView(it); r.Clicked += Select; r.Refresh();
+                    r.IconClicked += (row, icon, rect) => { if (RowIcon != null) RowIcon(row, icon, rect); };
+                    r.PillClicked += row => { if (RowPill != null) RowPill(row); };
+                    r.DoubleClicked += row => { if (RowDouble != null) RowDouble(row); };
+                    r.ContextRequested += (s2, e2) => { Select(r); if (RowMenu != null) RowMenu(r); e2.Handled = true; };
+                }
                 want.Add(r);
             }
             var have = Rows.Children;

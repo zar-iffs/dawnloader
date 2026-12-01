@@ -25,8 +25,8 @@ namespace Dawnloader.Core
             return "other";
         }
 
-        static bool InPlaylist(Item it) { return it.Kind == "youtube" && Regex.IsMatch(it.Url, @"[?&]list=[\w-]+") && !IsPurePlaylist(it.Url); }
-        static bool IsMix(string u) { return Regex.IsMatch(u, @"[?&]list=RD"); }
+        public static bool InPlaylist(Item it) { return it.Kind == "youtube" && Regex.IsMatch(it.Url, @"[?&]list=[\w-]+") && !IsPurePlaylist(it.Url); }
+        public static bool IsMix(string u) { return Regex.IsMatch(u, @"[?&]list=RD"); }
 
         static string SiteName(string ex, string dom)
         {

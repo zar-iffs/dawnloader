@@ -164,6 +164,31 @@ namespace Dawnloader.Core
             SetItemStatus(it, "Checking...", ""); FetchNext();
         }
 
+        // a single video that has been checked can be trimmed
+        public static bool Clippable(Item it) { return it != null && !it.IsPlaylist && it.Kind != "drive" && it.State == 2; }
+
+        void ResetItem(Item it)
+        {
+            it.State = 0; it.Formats = null; it.Est = -1; it.Error = null; it.Probed = false; it.ProbeSize = -1; it.Archived = false; it.Done = false;
+            it.LenText = ""; it.SizeText = "";
+            SetItemStatus(it, "Checking...", "");
+        }
+
+        // the "Retry" button on a row: check a failed link again, or download this one again
+        public void Retry(Item it)
+        {
+            if (Busy) return;
+            if (it.State == 3) { ResetItem(it); FetchNext(); }
+            else StartDownloads(new List<Item> { it });
+        }
+
+        // "Download again": ignore the download history for this link
+        public void DownloadAgain(Item it)
+        {
+            it.ForceAgain = true; it.Archived = false; it.Done = false; Recompute(it);
+            Say("This one will be downloaded again.", "");
+        }
+
         // ---------------- checking links (one at a time, in the background)
         void FetchNext()
         {

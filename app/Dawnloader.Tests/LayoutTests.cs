@@ -12,6 +12,7 @@ namespace Dawnloader.Tests
         [AvaloniaFact]
         public void LayoutHasEveryControl()
         {
+            Fake.Setup(Fake.NewDir("notools"));
             var w = new MainWindow(); w.Show();
             var texts = w.GetVisualDescendants().OfType<FlatButton>().Select(b => b.Text).ToList();
             foreach (var t in new[] { "Paste", "Clear", "Download", "Details", "Change...", "Open" }) Assert.Contains(t, texts);
@@ -26,6 +27,7 @@ namespace Dawnloader.Tests
         [AvaloniaFact]
         public void CheckBoxesAreWideEnoughForTheirText()
         {
+            Fake.Setup(Fake.NewDir("notools"));
             var w = new MainWindow(); w.Show();
             foreach (var cb in w.GetVisualDescendants().OfType<CheckBox>())
             {
@@ -38,6 +40,7 @@ namespace Dawnloader.Tests
         [AvaloniaFact]
         public void BuiltInControlsTakeTheSkinAccent()
         {
+            Fake.Setup(Fake.NewDir("notools"));
             var w = new MainWindow(); w.Show();
             Skins.Set("Forest");
             object v; Assert.True(w.TryFindResource("SystemAccentColor", w.ActualThemeVariant, out v));
@@ -48,6 +51,7 @@ namespace Dawnloader.Tests
         [AvaloniaFact]
         public void AudioModeSwapsOptionRows()
         {
+            Fake.Setup(Fake.NewDir("notools"));
             var w = new MainWindow(); w.Show();
             Assert.True(w.VideoRow.IsVisible); Assert.False(w.AudioRow.IsVisible);
             w.PickAudio();
