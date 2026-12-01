@@ -42,3 +42,8 @@ The launcher also passes `-IgnoreWarnings` as a safety net.
 
 ## Releasing an update
 Bump `AppVersion` in src/ytd.cs (e.g. 2026.11.1 -> 2026.11.2), run `python3 tools/build.py` (it writes `VERSION` and `dist/Dawnloader.ps1`), rebuild `releases/Dawnloader-2026.11.zip`, commit and push all of them together. About > Check for updates reads `VERSION` from the main branch and "Update now" downloads `dist/Dawnloader.ps1`, so they must always be pushed in the same commit.
+
+## Cross-platform app (branch `cross-platform`)
+The Avalonia (.NET 8) app in `app/` will replace the PowerShell/WinForms script on Windows, macOS and Linux.
+Plan and progress: `docs/cross-platform.md`. Build: `dotnet build app/Dawnloader.sln`; package: `tools/package.sh <rid>`;
+CI builds all four targets (`.github/workflows/build.yml`). Until it reaches parity, `src/ytd.cs` stays the shipped app.
