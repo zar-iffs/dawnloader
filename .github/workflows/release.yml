@@ -12,7 +12,7 @@ on:
         type: boolean
         default: true
       prerelease:
-        description: 'Mark as pre-release (pre-releases are also offered by the app's update check)'
+        description: 'Mark as pre-release (pre-releases are also offered by the update check)'
         type: boolean
         default: true
 jobs:
