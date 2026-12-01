@@ -118,16 +118,12 @@ namespace Dawnloader.Core
         // ---------------- checking links (one at a time, in the background)
         void FetchNext()
         {
-            if (fetchRunner != null) return;
+            if (fetchRunner != null || driveFetching) return;
             Item next = null;
             foreach (var it in Items) if (it.State == 0 && (YtDlp != null || it.Kind == "drive")) { next = it; break; }
             if (next == null) return;
             fetching = next; next.State = 1; SetItemStatus(next, "Checking...", "");
-            if (next.Kind == "drive")
-            {
-                // Google Drive moves to the shared engine in the next step
-                next.State = 3; next.Error = "drive"; SetItemStatus(next, "Google Drive: not in this preview yet", "bad"); FetchNext(); return;
-            }
+            if (next.Kind == "drive") { FetchDrive(next); return; }
             fetchStage = next.IsPlaylist ? 1 : 2;
             RunFetch(next, next.Url);
         }
@@ -388,6 +384,7 @@ namespace Dawnloader.Core
                 it.State = 3; it.Error = "adult"; SetItemStatus(it, Adult.Short, "bad", ""); L("Blocked (adult site): " + it.Url);
                 dlIndex++; NextDownload(); return;
             }
+            if (it.Kind == "drive") { StartDrive(it); return; }
             saw403 = false; sawBot = false; lastErr = null; plIdx = 0; plCount = 0; lastDest = null; plSkipped = 0;
             SetItemStatus(it, attempt > 0 ? "Retrying (" + attempt + "/" + Fallbacks.Length + ")..." : "Starting...", "run");
             var args = BuildArgs(it, Options(), extractorArgs);
@@ -621,9 +618,9 @@ namespace Dawnloader.Core
         public void Cancel()
         {
             if (!Busy) return;
-            cancelAll = true;
+            cancelAll = true; driveCancel = true;
             if (cutting) { cutCancel = true; Say("Cancelling...", "warn"); Platform.KillTree(cutProc); return; }
-            if (dlRunner != null) dlRunner.Kill(); else FinishAll();
+            if (dlRunner != null) dlRunner.Kill(); else if (!driveRunning) FinishAll();
             for (int i = dlIndex + 1; i < queue.Count; i++) SetItemStatus(queue[i], "Not started", "");
         }
 
