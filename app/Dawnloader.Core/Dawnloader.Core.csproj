@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <!-- HttpWebRequest is marked obsolete in .NET 8 but works the same; kept so the shared code matches the Windows build -->
+    <NoWarn>SYSLIB0014;SYSLIB0013;CS0168;CS0219</NoWarn>
+  </PropertyGroup>
+</Project>

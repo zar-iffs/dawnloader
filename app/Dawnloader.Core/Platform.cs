@@ -1,0 +1,189 @@
+// Everything that differs between Windows, macOS and Linux lives here, so the rest of the app never asks "which system is this?".
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+
+namespace Dawnloader.Core
+{
+    public enum OS { Windows, Mac, Linux }
+
+    public static class Platform
+    {
+        public static readonly OS Current =
+            RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? OS.Windows :
+            RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? OS.Mac : OS.Linux;
+
+        public static bool IsWindows { get { return Current == OS.Windows; } }
+
+        static string Home { get { return Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } }
+
+        // where settings, download history and the helper tools Dawnloader installs itself are kept
+        public static string DataDir
+        {
+            get
+            {
+                string d;
+                switch (Current)
+                {
+                    case OS.Windows: d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Dawnloader"); break;
+                    case OS.Mac: d = Path.Combine(Home, "Library", "Application Support", "Dawnloader"); break;
+                    default:
+                        string x = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
+                        d = Path.Combine(string.IsNullOrEmpty(x) ? Path.Combine(Home, ".local", "share") : x, "Dawnloader"); break;
+                }
+                return d;
+            }
+        }
+        public static string ToolsDir { get { return Path.Combine(DataDir, "tools"); } }
+
+        public static string DefaultDownloads
+        {
+            get
+            {
+                string d = Path.Combine(Home, "Downloads");
+                return Directory.Exists(d) ? d : Home;
+            }
+        }
+
+        // folders searched for yt-dlp, ffmpeg, deno and aria2c, in order (first match wins)
+        public static List<string> ToolSearchPath(string appDir)
+        {
+            var l = new List<string>();
+            if (!string.IsNullOrEmpty(appDir)) l.Add(appDir);
+            l.Add(ToolsDir);
+            if (IsWindows)
+            {
+                string la = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                l.Add(Path.Combine(la, "Microsoft", "WinGet", "Links"));
+                foreach (var t in new[] { EnvironmentVariableTarget.Machine, EnvironmentVariableTarget.User })
+                    try { Split(Environment.GetEnvironmentVariable("Path", t), l); } catch { }
+            }
+            else
+            {
+                // apps started from the Mac Dock or a Linux menu get a short PATH, so add the usual install places
+                l.Add("/opt/homebrew/bin"); l.Add("/usr/local/bin"); l.Add(Path.Combine(Home, ".local", "bin"));
+                l.Add("/usr/bin"); l.Add("/bin"); l.Add("/snap/bin");
+            }
+            Split(Environment.GetEnvironmentVariable("PATH"), l);
+            var seen = new HashSet<string>(StringComparer.Ordinal); var r = new List<string>();
+            foreach (var d in l) { string t = d.Trim().Trim('"'); if (t != "" && seen.Add(t)) r.Add(t); }
+            return r;
+        }
+        static void Split(string s, List<string> into) { if (!string.IsNullOrEmpty(s)) into.AddRange(s.Split(Path.PathSeparator)); }
+
+        public static string FindTool(string name, IEnumerable<string> dirs)
+        {
+            foreach (var d in dirs)
+            {
+                try
+                {
+                    string f = Path.Combine(d, IsWindows ? name + ".exe" : name);
+                    if (File.Exists(f)) return f;
+                }
+                catch { }
+            }
+            return null;
+        }
+
+        // the command a person would type to install the missing tools on this system
+        public static string InstallHint(string tool)
+        {
+            switch (Current)
+            {
+                case OS.Windows:
+                    switch (tool)
+                    {
+                        case "yt-dlp": return "winget install yt-dlp.yt-dlp";
+                        case "ffmpeg": return "winget install Gyan.FFmpeg";
+                        case "deno": return "winget install DenoLand.Deno";
+                        case "aria2c": return "winget install aria2.aria2";
+                    }
+                    break;
+                case OS.Mac:
+                    return "brew install " + (tool == "aria2c" ? "aria2" : tool);
+                default:
+                    switch (tool)
+                    {
+                        case "yt-dlp": return "pipx install yt-dlp   (or your package manager)";
+                        case "deno": return "curl -fsSL https://deno.land/install.sh | sh";
+                        case "aria2c": return "sudo apt install aria2   (or dnf / pacman)";
+                        default: return "sudo apt install " + tool + "   (or dnf / pacman)";
+                    }
+            }
+            return tool;
+        }
+
+        // stops a process and everything it started (yt-dlp starts ffmpeg/aria2c; a Chocolatey shim starts the real ffmpeg)
+        public static void KillTree(Process p)
+        {
+            try { if (p != null && !p.HasExited) p.Kill(true); } catch { }
+        }
+
+        // opens the file manager with the file selected (or just the folder)
+        public static void ShowInFolder(string path)
+        {
+            try
+            {
+                bool isFile = File.Exists(path);
+                string dir = isFile ? Path.GetDirectoryName(path) : path;
+                switch (Current)
+                {
+                    case OS.Windows:
+                        Start("explorer.exe", isFile ? "/select,\"" + path + "\"" : "\"" + dir + "\""); break;
+                    case OS.Mac:
+                        Start("open", isFile ? new[] { "-R", path } : new[] { dir }); break;
+                    default:
+                        // most Linux file managers support this D-Bus call to select a file; otherwise just open the folder
+                        if (!isFile || !Start("dbus-send", new[] { "--session", "--dest=org.freedesktop.FileManager1", "--type=method_call",
+                                "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems", "array:string:file://" + Uri.EscapeUriString(path), "string:" }))
+                            Start("xdg-open", new[] { dir });
+                        break;
+                }
+            }
+            catch { }
+        }
+
+        public static void OpenUrl(string url)
+        {
+            try
+            {
+                if (IsWindows) Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+                else Start(Current == OS.Mac ? "open" : "xdg-open", new[] { url });
+            }
+            catch { }
+        }
+
+        static bool Start(string exe, string args)
+        {
+            try { var psi = new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true }; using (Process.Start(psi)) { } return true; }
+            catch { return false; }
+        }
+        static bool Start(string exe, string[] args)
+        {
+            try
+            {
+                var psi = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true };
+                foreach (var a in args) psi.ArgumentList.Add(a);
+                using (var p = Process.Start(psi)) { if (exe == "dbus-send") { p.WaitForExit(3000); return p.ExitCode == 0; } }
+                return true;
+            }
+            catch { return false; }
+        }
+
+        // browsers whose sign-in yt-dlp can borrow (--cookies-from-browser); Safari only exists on a Mac, Edge rarely on Linux
+        public static string[] CookieBrowsers
+        {
+            get
+            {
+                switch (Current)
+                {
+                    case OS.Mac: return new[] { "firefox", "chrome", "safari", "edge", "brave" };
+                    case OS.Linux: return new[] { "firefox", "chrome", "chromium", "brave" };
+                    default: return new[] { "firefox", "chrome", "edge", "brave" };
+                }
+            }
+        }
+    }
+}

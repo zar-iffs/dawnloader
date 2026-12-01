@@ -5,3 +5,6 @@ tools/bin/
 *.part
 /Downloads/
 .vscode/
+app/**/bin/
+app/**/obj/
+releases/new/
