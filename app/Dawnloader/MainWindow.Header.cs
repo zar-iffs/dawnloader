@@ -56,7 +56,7 @@ namespace Dawnloader
             {
                 var r = await Updates.Check();
                 if (closed || !r.Newer || r.AssetUrl == null || SelfUpdate.PendingVersion != null) return;
-                await SelfUpdate.Stage(r.AssetUrl, SelfUpdate.AssetSuffix(), exe, null);
+                await SelfUpdate.StageShared(r.AssetUrl, SelfUpdate.AssetSuffix(), exe, null);
                 SelfUpdate.PendingVersion = r.Latest;
                 if (!closed && !busy) SetStatus("Dawnloader " + r.Latest + " is downloaded. It installs when you close Dawnloader (or restart from About).", "ok");
             }

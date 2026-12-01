@@ -745,13 +745,14 @@ namespace Dawnloader.Core
                 Directory.CreateDirectory(outDir);
                 final = Path.Combine(outDir, Path.GetFileName(full));
                 string ext = Path.GetExtension(full).ToLowerInvariant();
+                string work = Path.Combine(outDir, Path.GetFileNameWithoutExtension(full) + ".cut-tmp" + Path.GetExtension(full));   // the clip only gets its real name once it is whole
                 var a = new List<string> { "-y", "-v", "error", "-ss", start.ToString("0.###", CultureInfo.InvariantCulture) };
                 if (end > start) { a.Add("-to"); a.Add(end.ToString("0.###", CultureInfo.InvariantCulture)); }
                 a.Add("-i"); a.Add(full); a.AddRange(new[] { "-map_chapters", "-1" });
                 if (video && exact && ext != ".webm") a.AddRange(new[] { "-map", "0:v:0", "-map", "0:a?", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k" });
                 else if (video) a.AddRange(new[] { "-map", "0:v", "-map", "0:a?", "-c", "copy", "-avoid_negative_ts", "make_zero" });
                 else a.AddRange(new[] { "-map", "0", "-c", "copy" });
-                a.Add(final);
+                a.Add(work);
                 Action<double> onTime = null;
                 if (video && exact && ext != ".webm")
                 {
@@ -765,8 +766,9 @@ namespace Dawnloader.Core
                     };
                 }
                 int rc = RunFf(a.ToArray(), onTime);
-                if (cutCancel) { TryDel(final); return null; }
-                if (rc != 0 || !File.Exists(final) || new FileInfo(final).Length == 0) { TryDel(final); return "ffmpeg couldn't cut the clip (see Details)"; }
+                if (cutCancel) { TryDel(work); return null; }
+                if (rc != 0 || !File.Exists(work) || new FileInfo(work).Length == 0) { TryDel(work); return "ffmpeg couldn't cut the clip (see Details)"; }
+                File.Move(work, final, true);
                 return null;
             }
             catch (Exception ex) { return ex.Message; }
@@ -859,7 +861,7 @@ namespace Dawnloader.Core
             if (o.Cookies == "file")
             {
                 // yt-dlp rewrites the cookie file it is given, so hand it a copy and keep the user's file untouched
-                try { string tmp = Path.Combine(Path.GetTempPath(), "ytd-cookies-copy.txt"); File.Copy(o.CookieFile, tmp, true); a.Add("--cookies"); a.Add(tmp); } catch { }
+                try { string tmp = Path.Combine(Platform.PrivateTempDir(), "ytd-cookies-copy.txt"); File.Copy(o.CookieFile, tmp, true); a.Add("--cookies"); a.Add(tmp); } catch { }
                 return;
             }
             a.Add("--cookies-from-browser"); a.Add(o.Cookies);

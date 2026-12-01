@@ -62,22 +62,22 @@ namespace Dawnloader.Core
         {
             string work = Path.Combine(Path.GetTempPath(), "dawnloader-update-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             Directory.CreateDirectory(work);
-            string neu = exe + ".new", part = neu + ".part";
+            string neu = exe + ".new", part = neu + "." + Environment.ProcessId + ".part";   // per process: two running copies must not share a half-written file
             try
             {
                 string arc = Path.Combine(work, "download");
                 using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) })
                 {
                     http.DefaultRequestHeaders.UserAgent.ParseAdd("Dawnloader/" + AppInfo.Version);
-                    using (var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
+                    using (var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
                     {
                         resp.EnsureSuccessStatusCode();
                         long total = resp.Content.Headers.ContentLength ?? -1, got = 0;
-                        using (var src = await resp.Content.ReadAsStreamAsync())
+                        using (var src = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false))
                         using (var dst = File.Create(arc))
                         {
                             var buf = new byte[81920]; int n;
-                            while ((n = await src.ReadAsync(buf, 0, buf.Length)) > 0)
+                            while ((n = await src.ReadAsync(buf, 0, buf.Length).ConfigureAwait(false)) > 0)
                             {
                                 dst.Write(buf, 0, n); got += n;
                                 if (progress != null && total > 0) progress(Math.Min(0.99, (double)got / total));
@@ -116,6 +116,17 @@ namespace Dawnloader.Core
             finally { try { Directory.Delete(work, true); } catch { } }
         }
 
+        // one download at a time: the start-up check and About's button share it instead of writing the same files
+        static Task<string> running; static readonly object gate = new object();
+        public static Task<string> StageShared(string url, string suffix, string exe, Action<double> progress)
+        {
+            lock (gate)
+            {
+                if (running == null || running.IsCompleted) running = Task.Run(() => Stage(url, suffix, exe, progress));
+                return running;
+            }
+        }
+
         public static bool Staged(string exe) { return File.Exists(exe + ".new"); }
 
         // swaps in the staged program: the running file becomes "<exe>.old" (removed by Cleanup on the next start)
@@ -141,7 +152,10 @@ namespace Dawnloader.Core
         public static void Cleanup(string exe)
         {
             try { if (File.Exists(exe + ".old")) File.Delete(exe + ".old"); } catch { }
-            try { if (File.Exists(exe + ".new.part")) File.Delete(exe + ".new.part"); } catch { }
+            // half-written downloads and unpack folders from runs that were closed mid-update (a day old, so another copy still working is left alone)
+            DateTime old = DateTime.UtcNow.AddDays(-1);
+            try { foreach (var f in Directory.GetFiles(Path.GetDirectoryName(exe), Path.GetFileName(exe) + ".new.*.part")) if (File.GetLastWriteTimeUtc(f) < old) File.Delete(f); } catch { }
+            try { foreach (var d in Directory.GetDirectories(Path.GetTempPath(), "dawnloader-update-*")) if (Directory.GetLastWriteTimeUtc(d) < old) Directory.Delete(d, true); } catch { }
         }
 
         public static void Relaunch(string exe)

@@ -148,7 +148,7 @@ namespace Dawnloader.Ui
                     try
                     {
                         say("Downloading version " + r.Latest + "...", k.Muted);
-                        await SelfUpdate.Stage(r.AssetUrl, SelfUpdate.AssetSuffix(), exe, p => say("Downloading version " + r.Latest + "... " + (int)(p * 100) + "%", k.Muted));
+                        await SelfUpdate.StageShared(r.AssetUrl, SelfUpdate.AssetSuffix(), exe, p => Avalonia.Threading.Dispatcher.UIThread.Post(() => say("Downloading version " + r.Latest + "... " + (int)(p * 100) + "%", k.Muted)));
                         SelfUpdate.PendingVersion = r.Latest; showReady();
                     }
                     catch { url = r.Url; upd.Text = "Download it"; say("Version " + r.Latest + " is available, but it couldn't be installed automatically. Download it and replace this app.", k.Warn); }
@@ -245,16 +245,26 @@ namespace Dawnloader.Ui
     // the Details window: everything the helper tools printed
     public class LogWindow : Window
     {
-        readonly TextBox box;
-        public LogWindow(IEnumerable<string> lines)
+        const int Keep = 2000;   // lines shown: rebuilding a longer text box makes the window crawl
+        readonly TextBox box; readonly List<string> lines; readonly Avalonia.Threading.DispatcherTimer flush; bool dirty;
+        public LogWindow(IEnumerable<string> start)
         {
+            lines = start.Skip(Math.Max(0, start.Count() - Keep)).ToList();
             Title = "Dawnloader - details"; Width = 900; Height = 480; WindowStartupLocation = WindowStartupLocation.CenterOwner;
             box = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.NoWrap, FontSize = 12.5,
                 FontFamily = new FontFamily("Consolas,Menlo,DejaVu Sans Mono,Liberation Mono,monospace"), Text = string.Join("\n", lines) };
             Content = box;
-            Opened += (s, e) => box.CaretIndex = (box.Text ?? "").Length;
+            flush = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };   // new lines are shown a few times a second, not one by one
+            flush.Tick += (s, e) => Flush();
+            Opened += (s, e) => { box.CaretIndex = (box.Text ?? "").Length; flush.Start(); };
+            Closed += (s, e) => flush.Stop();
         }
-        public void Add(string line) { box.Text = (box.Text ?? "") + (string.IsNullOrEmpty(box.Text) ? "" : "\n") + line; box.CaretIndex = box.Text.Length; }
+        public void Flush() { if (!dirty) return; dirty = false; box.Text = string.Join("\n", lines); box.CaretIndex = box.Text.Length; }
+        public void Add(string line)
+        {
+            lines.Add(line); if (lines.Count > Keep) lines.RemoveRange(0, lines.Count - Keep);
+            dirty = true;
+        }
     }
 
     // a question with Yes / No; Result is true for Yes

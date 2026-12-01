@@ -26,7 +26,7 @@ namespace Dawnloader.Core
                 if (exportedCookies != null && exportedFor == o.Cookies && (DateTime.Now - exportedAt).TotalMinutes < 10 && File.Exists(exportedCookies))
                     return Web.LoadCookies(exportedCookies);
                 if (YtDlp == null) { cookieError = "yt-dlp is needed to read the browser sign-in"; return new CookieContainer(); }
-                string tmp = Path.Combine(Path.GetTempPath(), "ytd-cookies-" + o.Cookies + ".txt");
+                string tmp = Path.Combine(Platform.PrivateTempDir(), "ytd-cookies-" + o.Cookies + ".txt");
                 try { File.Delete(tmp); } catch { }
                 var psi = new ProcessStartInfo(YtDlp, "--ignore-config --no-warnings --cookies-from-browser " + o.Cookies + " --cookies " + Runner.Quote(tmp) + " --simulate ytd-cookie-export:");
                 psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;

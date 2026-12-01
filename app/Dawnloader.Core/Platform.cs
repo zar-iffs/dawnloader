@@ -36,6 +36,14 @@ namespace Dawnloader.Core
                 return d;
             }
         }
+        // a folder for short-lived private files (browser sign-in copies): only this user can open it, unlike the shared /tmp on Linux
+        public static string PrivateTempDir()
+        {
+            string d = Path.Combine(DataDir, "tmp");
+            Directory.CreateDirectory(d);
+            if (!IsWindows) { try { File.SetUnixFileMode(d, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); } catch { } }
+            return d;
+        }
         public static string ToolsDir { get { return Path.Combine(DataDir, "tools"); } }
 
         public static string DefaultDownloads

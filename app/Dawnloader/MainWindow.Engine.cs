@@ -76,7 +76,7 @@ namespace Dawnloader
             {
                 SaveSettings();
                 Engine.Shutdown();
-                try { foreach (var f in Directory.GetFiles(Path.GetTempPath(), "ytd-cookies-*.txt")) File.Delete(f); } catch { }   // temporary sign-in copies
+                try { foreach (var f in Directory.GetFiles(Platform.PrivateTempDir(), "ytd-cookies-*.txt")) File.Delete(f); } catch { }   // temporary sign-in copies
                 string self;   // a downloaded new version replaces this program now (the next start runs it)
                 if (SelfUpdate.CanReplace(out self) && SelfUpdate.Apply(self) && restartAfterClose) SelfUpdate.Relaunch(self);
             };
