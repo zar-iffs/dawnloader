@@ -1,0 +1,48 @@
+// "Check for updates": looks at the newest GitHub release and, if it is newer, hands back the page to download it from.
+// (No silent self-replacing: the new app is unsigned on Mac, so the person downloads the new version themselves.)
+using System;
+using System.Net.Http;
+using System.Threading.Tasks;
+
+namespace Dawnloader.Core
+{
+    public class UpdateInfo { public bool Newer; public string Latest, Url, Error; }
+
+    public static class Updates
+    {
+        // versions look like 2026.12.1 - compare piece by piece
+        public static bool IsNewer(string latest, string current)
+        {
+            var a = (latest ?? "").TrimStart('v', 'V').Split('.'); var b = (current ?? "").TrimStart('v', 'V').Split('.');
+            for (int i = 0; i < Math.Max(a.Length, b.Length); i++)
+            {
+                int x = 0, y = 0;
+                if (i < a.Length) int.TryParse(a[i], out x);
+                if (i < b.Length) int.TryParse(b[i], out y);
+                if (x != y) return x > y;
+            }
+            return false;
+        }
+
+        public static async Task<UpdateInfo> Check(string apiUrl = null)
+        {
+            var r = new UpdateInfo();
+            try
+            {
+                using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) })
+                {
+                    http.DefaultRequestHeaders.UserAgent.ParseAdd("Dawnloader/" + AppInfo.Version);
+                    string txt = await http.GetStringAsync(apiUrl ?? ("https://api.github.com/repos/" + AppInfo.Repo + "/releases/latest"));
+                    var d = Json.Parse(txt) as System.Collections.Generic.Dictionary<string, object>;
+                    object tag, url;
+                    if (d == null || !d.TryGetValue("tag_name", out tag)) { r.Error = "no release found"; return r; }
+                    r.Latest = Convert.ToString(tag).TrimStart('v', 'V');
+                    r.Url = d.TryGetValue("html_url", out url) ? Convert.ToString(url) : "https://github.com/" + AppInfo.Repo + "/releases/latest";
+                    r.Newer = IsNewer(r.Latest, AppInfo.Version);
+                }
+            }
+            catch (Exception ex) { r.Error = ex.InnerException != null ? ex.InnerException.Message : ex.Message; }
+            return r;
+        }
+    }
+}

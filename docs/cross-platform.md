@@ -15,10 +15,10 @@ No Mac or Linux test machine: Linux is tested in the sandbox, Mac only via the C
 
 ## Steps
 1. [done] Solution, Core with platform layer, proof window, packaging, CI.
-2. [mostly done] Engine (`app/Dawnloader.Core/Engine.cs`, `EngineHelpers.cs`): link checking, queue, BuildArgs, aria2 + progress,
+2. [done] Engine (`app/Dawnloader.Core/Engine.cs`, `EngineHelpers.cs`): link checking, queue, BuildArgs, aria2 + progress,
    retries/fallbacks, clip cut (copy and exact) + subtitle cut, history, adult block, sign-in args. Verified headless with
-   `app/EngineSmoke` (real yt-dlp + aria2 + ffmpeg). STILL TO MOVE: Google Drive, browser-cookie export for Drive,
-   self-update, tool installer per OS, settings file.
+   `app/EngineSmoke` (real yt-dlp + aria2 + ffmpeg). Also in Core now: Google Drive (`EngineDrive.cs`), tool installer per OS
+   (`ToolInstaller.cs`, checked on Linux), settings file (`Settings.cs`, same format as Windows), update check (`Updates.cs`, reads GitHub releases; no silent self-replace).
    (original note) Engine: move the download logic out of `MainForm` (src/ytd.cs) into Core behind events
    (item changed, status, log, progress) - fetch, queue, BuildArgs, progress parsing, retries, aria2,
    clip cut + subtitles, Google Drive, download history, cookies, self-update, tool installer per OS.

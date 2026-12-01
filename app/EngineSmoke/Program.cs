@@ -13,6 +13,21 @@ static class P
     static readonly BlockingCollection<Action> q = new BlockingCollection<Action>();
     static int Main(string[] a)
     {
+        if (a[0] == "--settings")
+        {
+            string f = Path.Combine(Path.GetTempPath(), "dawn-settings.txt");
+            File.WriteAllLines(f, new[] { "OutDir=/x/y", "Mode=Audio", "Quality=6", "AFmt=3", "ABr=2", "Subs=1", "Thumb=0", "Skin=Night" });
+            var st = Settings.Load(f); var op = st.ToOpts(); st.Save(f);
+            Console.WriteLine("out=" + st.OutDir + " video=" + op.Video + " h=" + op.Height + " afmt=" + op.AFmt + " abr=" + op.ABr + " subs=" + op.Subs + " thumb=" + op.Thumb + " skin=" + st.Skin);
+            Console.WriteLine(string.Join(" | ", File.ReadAllLines(f)));
+            return 0;
+        }
+        if (a[0] == "--versions")
+        {
+            Console.WriteLine(Updates.IsNewer("2026.12.2", "2026.12.1") + " " + Updates.IsNewer("2026.12.1", "2026.12.1") + " " + Updates.IsNewer("2026.9.9", "2026.12.1") + " " + Updates.IsNewer("v2027.1", "2026.12.1"));
+            var u = Updates.Check().Result; Console.WriteLine("latest=" + u.Latest + " newer=" + u.Newer + " url=" + u.Url + " err=" + u.Error);
+            return 0;
+        }
         if (a[0] == "--install")   // real download of the helper tools into XDG_DATA_HOME (Linux test of the installer)
         {
             var inst = new ToolInstaller(act => q.Add(act));
