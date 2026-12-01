@@ -12,16 +12,17 @@ on:
         type: boolean
         default: true
       prerelease:
-        description: 'Mark as pre-release (the app only offers updates from full releases)'
+        description: 'Mark as pre-release (pre-releases are also offered by the app's update check)'
         type: boolean
         default: true
 jobs:
   build:
     strategy:
-      fail-fast: true
+      fail-fast: false   # a slow or failing Mac machine must not sink the Windows and Linux downloads
       matrix:
         include: ${{ fromJSON(inputs.include_mac && '[{"os":"ubuntu-latest","rid":"linux-x64"},{"os":"ubuntu-latest","rid":"win-x64"},{"os":"macos-latest","rid":"osx-arm64"},{"os":"macos-latest","rid":"osx-x64"}]' || '[{"os":"ubuntu-latest","rid":"linux-x64"},{"os":"ubuntu-latest","rid":"win-x64"}]') }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -33,6 +34,7 @@ jobs:
           path: releases/new/*
   release:
     needs: build
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -43,14 +45,21 @@ jobs:
           pattern: dawnloader-*
           merge-multiple: true
           path: assets
-      - name: Create the release
+      - name: Create the release (or add files to it if the tag already exists)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -la assets
-          flag=""
-          if [ "${{ inputs.prerelease }}" = "true" ]; then flag="--prerelease"; fi
-          gh release create "${{ inputs.tag }}" assets/* $flag \
-            --target "${{ github.sha }}" \
-            --title "Dawnloader ${{ inputs.tag }} - cross-platform" \
-            --notes-file docs/release-notes-preview.md
+          ls assets | grep -q windows || { echo "no Windows download was built"; exit 1; }
+          ls assets | grep -q linux || { echo "no Linux download was built"; exit 1; }
+          ls assets | grep -q mac || echo "::warning::No Mac downloads were built (the Mac machines were busy or failed). Run again later to add them."
+          if gh release view "${{ inputs.tag }}" >/dev/null 2>&1; then
+            gh release upload "${{ inputs.tag }}" assets/* --clobber
+          else
+            flag=""
+            if [ "${{ inputs.prerelease }}" = "true" ]; then flag="--prerelease"; fi
+            gh release create "${{ inputs.tag }}" assets/* $flag \
+              --target "${{ github.sha }}" \
+              --title "Dawnloader ${{ inputs.tag }} - cross-platform" \
+              --notes-file docs/release-notes-preview.md
+          fi

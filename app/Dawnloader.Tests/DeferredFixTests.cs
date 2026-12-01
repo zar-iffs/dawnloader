@@ -19,7 +19,7 @@ namespace Dawnloader.Tests
             string p = Path.Combine(Fake.NewDir("exe"), "Dawnloader.exe"); File.WriteAllText(p, content); return p;
         }
         static void Env(string exe, string api) { Environment.SetEnvironmentVariable("DAWNLOADER_SELF_PATH", exe); Environment.SetEnvironmentVariable("DAWNLOADER_UPDATE_API", api); }
-        static void EnvOff() { Environment.SetEnvironmentVariable("DAWNLOADER_SELF_PATH", null); Environment.SetEnvironmentVariable("DAWNLOADER_UPDATE_API", null); SelfUpdate.PendingVersion = null; }
+        static void EnvOff() { Environment.SetEnvironmentVariable("DAWNLOADER_SELF_PATH", null); Environment.SetEnvironmentVariable("DAWNLOADER_UPDATE_API", null); }
 
         // 1 ------------------------------------------------------------------------------------------------
         [AvaloniaFact]
@@ -58,40 +58,6 @@ namespace Dawnloader.Tests
         }
 
         // 2 ------------------------------------------------------------------------------------------------
-        [AvaloniaFact]
-        public void AWaitingUpdateIsNotInstalledOnceAutomaticUpdatesAreOff()
-        {
-            string data = Fake.Setup(Fake.NewDir("notools"));
-            Directory.CreateDirectory(Path.Combine(data, "Dawnloader")); File.WriteAllText(Path.Combine(data, "Dawnloader", "dawnloader-settings.txt"), "AutoUpdate=0\n");
-            string exe = FakeExe("old"); File.WriteAllText(exe + ".new", "new");   // downloaded earlier, while the switch was still on
-            Env(exe, null);
-            try
-            {
-                var w = new MainWindow(); w.Show(); w.Close();
-                Assert.Equal("old", File.ReadAllText(exe));
-            }
-            finally { EnvOff(); }
-        }
-
-        [AvaloniaFact]
-        public void SwitchingAutomaticUpdatesOffThrowsAwayTheDownloadedUpdate()
-        {
-            Fake.Setup(Fake.NewDir("notools"));
-            string exe = FakeExe("old"); File.WriteAllText(exe + ".new", "new");
-            Env(exe, null); SelfUpdate.PendingVersion = "2999.1.1";
-            try
-            {
-                var w = new MainWindow(); w.Show();
-                w.SetAutoUpdate(false);
-                Assert.False(File.Exists(exe + ".new"));
-                Assert.Null(SelfUpdate.PendingVersion);
-                w.Close();
-                Assert.Equal("old", File.ReadAllText(exe));
-            }
-            finally { EnvOff(); }
-        }
-
-        // 3 ------------------------------------------------------------------------------------------------
         [Fact]
         public void LeftoverCutFilesFromAKilledRunAreRemoved()
         {
@@ -126,30 +92,6 @@ namespace Dawnloader.Tests
             }
         }
 
-        [AvaloniaFact]
-        public void AnUpdateAlreadyWaitingIsNotDownloadedAgainAtEveryStart()
-        {
-            using (var w = new Web())
-            {
-                Fake.Setup(Fake.NewDir("notools"));
-                string suffix = SelfUpdate.AssetSuffix();
-                w.Files["/api"] = Encoding.UTF8.GetBytes(Web.Release("2999.1.1", w.Base));
-                int hits = 0; w.OnHit = p => { if (p.StartsWith("/dl/")) hits++; };
-                w.Files[suffix.EndsWith(".zip") ? "/dl/windows.zip" : "/dl/linux.tar.gz"] = Web.Archive(suffix, Encoding.UTF8.GetBytes("NEW"));
-                string exe = FakeExe("old"); File.WriteAllText(exe + ".new", "NEW"); SelfUpdate.RecordStaged("2999.1.1");
-                Env(exe, w.Base + "/api");
-                try
-                {
-                    var win = new MainWindow(); win.Show();
-                    Assert.True(Fake.Wait(() => SelfUpdate.PendingVersion == "2999.1.1", 10), "the waiting update was not picked up");
-                    Assert.Equal(0, hits);
-                    win.Close();
-                }
-                finally { EnvOff(); }
-            }
-        }
-
-        // 5 ------------------------------------------------------------------------------------------------
         [Fact]
         public void SettingsUseTheClassicFileNameAndKeepKeysTheyDoNotKnow()
         {

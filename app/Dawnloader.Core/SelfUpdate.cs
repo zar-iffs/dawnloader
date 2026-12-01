@@ -1,5 +1,5 @@
-// Updating Dawnloader itself (Windows and Linux): download the new program next to the running one as "<exe>.new",
-// and swap the two when the app closes. The running file is renamed, never overwritten, so it works while the app is open
+// Updating Dawnloader itself (Windows and Linux), only when asked (About > Check for updates > Update now):
+// download the new program next to the running one as "<exe>.new", then swap the two and restart. The running file is renamed, never overwritten, so it works while the app is open
 // (Windows allows renaming a running exe). The Mac app is a signed-by-you bundle, so there the person downloads it themselves.
 using System;
 using System.Collections.Generic;
@@ -15,8 +15,6 @@ namespace Dawnloader.Core
 {
     public static class SelfUpdate
     {
-        public static string PendingVersion;   // set once a new version is downloaded and waiting for the app to close
-
         // the ending of this system's file in a release (see tools/package.sh); null where we don't update in place
         public static string AssetSuffix()
         {
@@ -159,12 +157,6 @@ namespace Dawnloader.Core
             RecordStaged(tag);
         }
 
-        // forget a downloaded update (the person switched automatic updates off)
-        public static void Discard(string exe)
-        {
-            try { if (File.Exists(exe + ".new")) File.Delete(exe + ".new"); } catch { }
-            StateSet("staged", null); PendingVersion = null;
-        }
         public static bool Staged(string exe) { return File.Exists(exe + ".new"); }
 
         // swaps in the staged program: the running file becomes "<exe>.old" (removed by Cleanup on the next start)

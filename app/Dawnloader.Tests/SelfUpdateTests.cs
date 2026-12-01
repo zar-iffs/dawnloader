@@ -19,12 +19,12 @@ namespace Dawnloader.Tests
     // a tiny local web server standing in for GitHub: path -> bytes
     sealed class Web : IDisposable
     {
-        readonly HttpListener l = new HttpListener(); public readonly Dictionary<string, byte[]> Files = new Dictionary<string, byte[]>();
+        HttpListener l; public readonly Dictionary<string, byte[]> Files = new Dictionary<string, byte[]>();
         public string Base; public Action<string> OnHit;
         public Web()
         {
             var rnd = new Random(); int port;
-            while (true) { port = rnd.Next(20000, 40000); try { l.Prefixes.Clear(); l.Prefixes.Add("http://127.0.0.1:" + port + "/"); l.Start(); break; } catch (HttpListenerException) { } }
+            while (true) { port = rnd.Next(20000, 40000); try { l = new HttpListener(); l.Prefixes.Add("http://127.0.0.1:" + port + "/"); l.Start(); break; } catch (HttpListenerException) { } }
             Base = "http://127.0.0.1:" + port;
             Task.Run(async () =>
             {
@@ -149,82 +149,5 @@ namespace Dawnloader.Tests
             Assert.Equal("old", File.ReadAllText(exe));
         }
 
-        [AvaloniaFact]
-        public async Task StartingTheAppDownloadsANewVersionAndClosingInstallsIt()
-        {
-            using (var w = new Web())
-            {
-                Fake.Setup(Fake.NewDir("notools"));
-                string suffix = SelfUpdate.AssetSuffix();
-                w.Files["/api"] = Encoding.UTF8.GetBytes(Web.Release("2999.1.1", w.Base));
-                w.Files[suffix.EndsWith(".zip") ? "/dl/windows.zip" : "/dl/linux.tar.gz"] = Web.Archive(suffix, Encoding.UTF8.GetBytes("NEW PROGRAM"));
-                string exe = FakeExe("old");
-                Environment.SetEnvironmentVariable("DAWNLOADER_UPDATE_API", w.Base + "/api");
-                Environment.SetEnvironmentVariable("DAWNLOADER_SELF_PATH", exe);
-                try
-                {
-                    var win = new MainWindow(); win.Show();
-                    Assert.True(Fake.Wait(() => File.Exists(exe + ".new"), 15), "the new version was not downloaded");
-                    Assert.True(Fake.Wait(() => SelfUpdate.PendingVersion == "2999.1.1", 5));
-                    Assert.Equal("old", File.ReadAllText(exe));
-                    Assert.Contains("2999.1.1", win.StatusText);
-                    win.Close();
-                    Assert.Equal("NEW PROGRAM", File.ReadAllText(exe));
-                }
-                finally { Environment.SetEnvironmentVariable("DAWNLOADER_UPDATE_API", null); Environment.SetEnvironmentVariable("DAWNLOADER_SELF_PATH", null); SelfUpdate.PendingVersion = null; }
-            }
-            await Task.CompletedTask;
-        }
-
-        [AvaloniaFact]
-        public void TurningAutomaticUpdatesOffDownloadsNothing()
-        {
-            using (var w = new Web())
-            {
-                string data = Fake.Setup(Fake.NewDir("notools"));
-                Directory.CreateDirectory(Path.Combine(data, "Dawnloader")); File.WriteAllText(Path.Combine(data, "Dawnloader", "dawnloader-settings.txt"), "AutoUpdate=0\n");
-                string suffix = SelfUpdate.AssetSuffix();
-                w.Files["/api"] = Encoding.UTF8.GetBytes(Web.Release("2999.1.1", w.Base));
-                w.Files[suffix.EndsWith(".zip") ? "/dl/windows.zip" : "/dl/linux.tar.gz"] = Web.Archive(suffix, Encoding.UTF8.GetBytes("NEW PROGRAM"));
-                string exe = FakeExe("old");
-                Environment.SetEnvironmentVariable("DAWNLOADER_UPDATE_API", w.Base + "/api");
-                Environment.SetEnvironmentVariable("DAWNLOADER_SELF_PATH", exe);
-                try
-                {
-                    var win = new MainWindow(); win.Show();
-                    Assert.False(Fake.Wait(() => File.Exists(exe + ".new"), 3));
-                    win.Close();
-                    Assert.Equal("old", File.ReadAllText(exe));
-                }
-                finally { Environment.SetEnvironmentVariable("DAWNLOADER_UPDATE_API", null); Environment.SetEnvironmentVariable("DAWNLOADER_SELF_PATH", null); }
-            }
-        }
-
-        [AvaloniaFact]
-        public void AboutOffersARestartWhenAnUpdateIsWaiting()
-        {
-            Fake.Setup(Fake.NewDir("notools"));
-            SelfUpdate.PendingVersion = "2999.1.1"; int restarts = 0; bool? auto = null;
-            try
-            {
-                var a = new AboutWindow(false, true, v => auto = v, () => restarts++); a.Show();
-                var btn = a.GetVisualDescendants().OfType<FlatButton>().Single(b => b.Text == "Restart now");
-                btn.PerformClick(); Assert.Equal(1, restarts);
-                var box = a.GetVisualDescendants().OfType<CheckBox>().Single(c => (string)c.Content == "Update automatically");
-                Assert.True(box.IsChecked); box.IsChecked = false; Assert.Equal(false, auto);
-                string text = string.Join("\n", a.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
-                Assert.Contains("2999.1.1", text);
-                a.Close();
-            }
-            finally { SelfUpdate.PendingVersion = null; }
-        }
-
-        [AvaloniaFact]
-        public void PrivacyTextSaysTheAppChecksForUpdates()
-        {
-            string t = string.Join("\n", AboutWindow.PrivacyText());
-            Assert.DoesNotContain("Neither happens unless you click", t);
-            Assert.Contains("When it starts", t);
-        }
     }
 }

@@ -28,8 +28,9 @@ No Mac or Linux test machine: Linux is tested in the sandbox, Mac only via the C
    clip cut + subtitles, Google Drive, download history, cookies, self-update, tool installer per OS.
 3. [done] Avalonia window to parity (reviewed, merged to main 2026-12-01): header + tools line, paste box, Video/Audio options, list with thumbnails,
    row icons and clip bar, five skins, About/Terms/Privacy, Details log, supported sites, clipboard catcher.
-   Also done in step 3: automatic updates on Windows + Linux x64 (`SelfUpdate.cs`: check at start, download to `<exe>.new`,
-   swap on close, "Restart now" and an "Update automatically" switch in About; Mac stays manual, no checksum yet);
+   Also done in step 3: updates on request on Windows + Linux x64 (`SelfUpdate.cs`: About > Check for updates > Update now downloads to `<exe>.new`,
+   swaps the program and restarts; nothing is checked or downloaded unless asked; the check reads the releases list so pre-releases
+   are seen; Mac stays manual, no checksum yet);
    skins Crimson, Midnight, Glass (the default), Ocean, Forest; brand = sunrise mark + lowercase "dawnloader" in Outfit.
    Text everywhere uses one explicit font (`Ty.Family`, Inter); the window shrinks to fit short screens (`MainWindow.FitToScreen`);
    sign-in buttons show the real browser logos (`Assets/Browsers`, MIT licence file beside them).

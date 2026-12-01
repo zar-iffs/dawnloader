@@ -46,7 +46,7 @@ namespace Dawnloader
         }
 
         // ---------------- About, sites, details
-        void ShowAbout() { var a = new AboutWindow(busy, settings.AutoUpdate, SetAutoUpdate, () => RestartToUpdate()); a.ShowDialog(this); }
+        void ShowAbout() { var a = new AboutWindow(busy, () => RestartToUpdate()); a.ShowDialog(this); }
 
         // ---------------- updating Dawnloader itself (Windows and Linux): look at start, download quietly, install when the app closes
         public const int MaxPasteLinks = 2000;   // more than this makes the list crawl; a normal playlist is far smaller
@@ -129,29 +129,8 @@ namespace Dawnloader
             relaunchPath = self; Close(); return true;
         }
 
-        public void SetAutoUpdate(bool on)
-        {
-            settings.AutoUpdate = on;
-            string exe; if (!on && SelfUpdate.CanReplace(out exe)) SelfUpdate.Discard(exe);   // switched off: a downloaded update must not install after all
-        }
-
-        async void StartAutoUpdate()
-        {
-            string exe;
-            if (!SelfUpdate.CanReplace(out exe)) return;
-            SelfUpdate.Cleanup(exe);   // the copy we replaced last time
-            if (!settings.AutoUpdate) return;
-            try
-            {
-                var r = await Updates.Check();
-                if (closed || !r.Newer || r.AssetUrl == null || SelfUpdate.PendingVersion != null || !settings.AutoUpdate) return;
-                await SelfUpdate.StageOrReuse(r.AssetUrl, r.Latest, exe, null);
-                if (!settings.AutoUpdate) { SelfUpdate.Discard(exe); return; }   // switched off while it was downloading
-                SelfUpdate.PendingVersion = r.Latest;
-                if (!closed && !busy) SetStatus("Dawnloader " + r.Latest + " is downloaded. It installs when you close Dawnloader (or restart from About).", "ok");
-            }
-            catch { }   // no internet or a bad download: stay on this version, try again next start
-        }
+        // start-up housekeeping only (no network): the copy replaced by the last update is removed
+        void CleanOldUpdate() { string exe; if (SelfUpdate.CanReplace(out exe)) SelfUpdate.Cleanup(exe); }
         void ShowSites() { new SitesWindow(Engine.YtDlp, Engine.YtDlpVersion).ShowDialog(this); }
         void ShowLog()
         {

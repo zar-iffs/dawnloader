@@ -69,7 +69,7 @@ namespace Dawnloader
                     UpdateToolsLabel();
                 });
                 Engine.CleanOldTemp();
-                StartAutoUpdate();
+                CleanOldUpdate();
                 if (Engine.YtDlp == null || Engine.Ffmpeg == null) Dispatcher.UIThread.Post(() => AskInstall("This app needs a few free helper tools before it can download."));
             };
             Activated += (s, e) => WakeClipWatch();
@@ -80,8 +80,6 @@ namespace Dawnloader
                 SaveSettings();
                 Engine.Shutdown();
                 try { foreach (var f in Directory.GetFiles(Platform.PrivateTempDir(), "ytd-cookies-*.txt")) File.Delete(f); } catch { }   // temporary sign-in copies
-                string self;   // a downloaded new version replaces this program now (the next start runs it)
-                if (settings.AutoUpdate && SelfUpdate.CanReplace(out self)) SelfUpdate.Apply(self);   // only while automatic updates are on
                 if (relaunchPath != null) SelfUpdate.Relaunch(relaunchPath);
             };
         }
