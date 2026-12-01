@@ -8,7 +8,11 @@ No Mac or Linux test machine: Linux is tested in the sandbox, Mac only via the C
 - `app/Dawnloader.Core` - no window code. Models (Fmt, Item, Opts, Est), Adult, Web, Runner, Json, Platform, AppInfo.
   `Platform` holds everything that differs per system: data/tools folder, tool search path, install hints,
   kill process tree, show in folder, open URL, cookie browsers.
-- `app/Dawnloader` - the Avalonia window. Currently a proof window (tool check + runs yt-dlp).
+- `app/Dawnloader` - the Avalonia window (code only, no XAML): `MainWindow*.cs` (layout ported 1:1 from `Build()` in src/ytd.cs
+  through `Ui/AnchorCanvas`), `Ui/` (Skin, Icons + logo, Theme/Ty text helpers, Controls, Surfaces, Queue rows, Dialogs).
+  Wordmark font Outfit SemiBold is bundled in `Assets/Fonts` (OFL licence beside it); app icon in `Assets/icon.png/.ico`.
+- `app/Dawnloader.Tests` - xunit + Avalonia.Headless (`[AvaloniaFact]`). Needs the sandbox helpers (`Fake.cs`: fake yt-dlp dir,
+  local media server on :8765, real yt-dlp/aria2/ffmpeg for the clip test) so it only runs there. Minimum window 920x780.
 - `tools/package.sh RID` - self-contained single-file build, packed into `releases/new/`
   (Windows .zip with Dawnloader.exe, Linux .tar.gz, Mac .zip with a self-signed Dawnloader.app).
 - `.github/workflows/build.yml` - builds all four targets; Mac targets run on macOS runners (codesign).
@@ -18,16 +22,24 @@ No Mac or Linux test machine: Linux is tested in the sandbox, Mac only via the C
 2. [done] Engine (`app/Dawnloader.Core/Engine.cs`, `EngineHelpers.cs`): link checking, queue, BuildArgs, aria2 + progress,
    retries/fallbacks, clip cut (copy and exact) + subtitle cut, history, adult block, sign-in args. Verified headless with
    `app/EngineSmoke` (real yt-dlp + aria2 + ffmpeg). Also in Core now: Google Drive (`EngineDrive.cs`), tool installer per OS
-   (`ToolInstaller.cs`, checked on Linux), settings file (`Settings.cs`, same format as Windows), update check (`Updates.cs`, reads GitHub releases; no silent self-replace).
+   (`ToolInstaller.cs`, checked on Linux), settings file (`Settings.cs`, same format as Windows), update check (`Updates.cs`, reads GitHub releases).
    (original note) Engine: move the download logic out of `MainForm` (src/ytd.cs) into Core behind events
    (item changed, status, log, progress) - fetch, queue, BuildArgs, progress parsing, retries, aria2,
    clip cut + subtitles, Google Drive, download history, cookies, self-update, tool installer per OS.
-3. Avalonia window to parity: header + tools line, paste box, Video/Audio options, list with thumbnails,
+3. [done] Avalonia window to parity (reviewed, merged to main 2026-12-01): header + tools line, paste box, Video/Audio options, list with thumbnails,
    row icons and clip bar, five skins, About/Terms/Privacy, Details log, supported sites, clipboard catcher.
-4. Release: GitHub Releases with the four downloads; the old .ps1 updater points Windows users to the new app.
+   Also done in step 3: automatic updates on Windows + Linux x64 (`SelfUpdate.cs`: check at start, download to `<exe>.new`,
+   swap on close, "Restart now" and an "Update automatically" switch in About; Mac stays manual, no checksum yet);
+   skins Crimson, Midnight, Glass, Ocean, Forest; brand = sunrise mark + lowercase "dawnloader" in Outfit.
+4. [open] Release: GitHub Releases with the four downloads; the old .ps1 updater points Windows users to the new app.
 5. Then new features: shut down when done, plain file links, chapter split for music/podcasts, watch a channel.
 
 ## Per-system notes
 - Tools installer: Windows downloads .exe/.zip as today. Mac/Linux: yt-dlp (`yt-dlp_macos`, `yt-dlp_linux`) and
   deno have official binaries; ffmpeg needs a static build; aria2 has no official Mac/Linux binary, so point to brew/apt.
 - Windows-only today and to replace: clipboard listener (use a timer poll), dark title bar, DPI call, explorer /select.
+
+## Known gaps (deferred minors from the final review)
+Restart-now does not relaunch if the swap fails; a staged update still installs after the auto-update switch is turned off;
+a release tag newer than `AppInfo.Version` re-downloads at every start; settings are not shared with classic (different file,
+no migration, non-atomic save); Paste has no size cap; Linux "Show in folder" waits up to 3 s and mishandles `#`/`?`.

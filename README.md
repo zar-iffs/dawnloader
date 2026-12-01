@@ -24,6 +24,11 @@ Download [`releases/Dawnloader-2026.11.zip`](releases/Dawnloader-2026.11.zip), e
 On first run the app offers to download yt-dlp, ffmpeg, deno and aria2 (~185 MB, no admin) into
 `%LOCALAPPDATA%\Dawnloader\tools`.
 
+## New cross-platform app (Windows, Mac, Linux) - preview
+A single self-contained app (no PowerShell, nothing to install) is in `app/`; builds are produced by GitHub Actions
+(Actions > Build cross-platform app > artifacts). It updates itself on Windows and Linux; on Mac download new versions yourself.
+The Mac build is unsigned: unzip, then right-click `Dawnloader.app` > Open once (or run `xattr -dr com.apple.quarantine Dawnloader.app`).
+
 ## Privacy
 No account, no ads, no tracking. The app only connects to the sites of the links you add (plus their
 icons for the header) and to GitHub / gyan.dev when installing or updating the helper tools.
