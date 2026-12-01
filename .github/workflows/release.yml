@@ -7,6 +7,10 @@ on:
         description: 'Release tag (must match the version in app/Dawnloader.Core/AppInfo.cs, e.g. v2026.12.1)'
         required: true
         default: 'v2026.12.1'
+      include_mac:
+        description: 'Include the two Mac downloads (turn off if GitHub''s Mac machines are busy; add them later by running again)'
+        type: boolean
+        default: true
       prerelease:
         description: 'Mark as pre-release (the app only offers updates from full releases)'
         type: boolean
@@ -16,11 +20,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        include:
-          - { os: ubuntu-latest, rid: linux-x64 }
-          - { os: ubuntu-latest, rid: win-x64 }
-          - { os: macos-latest,  rid: osx-arm64 }
-          - { os: macos-latest,  rid: osx-x64 }
+        include: ${{ fromJSON(inputs.include_mac && '[{"os":"ubuntu-latest","rid":"linux-x64"},{"os":"ubuntu-latest","rid":"win-x64"},{"os":"macos-latest","rid":"osx-arm64"},{"os":"macos-latest","rid":"osx-x64"}]' || '[{"os":"ubuntu-latest","rid":"linux-x64"},{"os":"ubuntu-latest","rid":"win-x64"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
