@@ -139,7 +139,7 @@ namespace Dawnloader.Ui
         int sel, hot = -1;
         public event Action SelectionChanged;
         public event Action Picked;     // the already-selected choice was clicked again (e.g. pick another cookies file)
-        public ChoiceRow() { Focusable = true; }
+        public ChoiceRow() { Focusable = true; RenderOptions.SetBitmapInterpolationMode(this, Avalonia.Media.Imaging.BitmapInterpolationMode.HighQuality); }
 
         public int SelectedIndex
         {

@@ -43,9 +43,9 @@ namespace Dawnloader
 
         public MainWindow()
         {
-            Title = "Dawnloader"; Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Dawnloader/Assets/icon.png"))); Width = W; Height = H; MinWidth = 920; MinHeight = 780;
+            Title = "Dawnloader"; FontFamily = Ty.Family; Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Dawnloader/Assets/icon.png"))); Width = W; Height = H; MinWidth = 920; MinHeight = 780;
             settings = Settings.Load();
-            if (!string.IsNullOrEmpty(settings.Skin)) Skins.Set(settings.Skin);
+            Skins.Set(string.IsNullOrEmpty(settings.Skin) ? Skins.Default : settings.Skin);
             Build();
             ApplySkin();
             Skins.Changed += ApplySkin;
@@ -58,7 +58,7 @@ namespace Dawnloader
         // ---------------- small builders
         TextBlock L(string text, double px, bool bold, Func<Skin, Color> color)
         {
-            var t = new TextBlock { Text = text, FontSize = px, FontWeight = bold ? FontWeight.Bold : FontWeight.Normal, VerticalAlignment = VerticalAlignment.Center };
+            var t = new TextBlock { Text = text, FontFamily = Ty.Family, FontSize = px, FontWeight = bold ? FontWeight.Bold : FontWeight.Normal, VerticalAlignment = VerticalAlignment.Center };
             recolor.Add(() => t.Foreground = new SolidColorBrush(color(Skins.Cur)));
             return t;
         }
@@ -68,21 +68,21 @@ namespace Dawnloader
         }
         ComboBox Combo(string[] items, double w)
         {
-            var c = new ComboBox { ItemsSource = items, SelectedIndex = 0, Width = w, FontSize = Ty.Body, MinHeight = 30, Height = 30, Padding = new Thickness(8, 0, 0, 0), VerticalContentAlignment = VerticalAlignment.Center };
+            var c = new ComboBox { FontFamily = Ty.Family, ItemsSource = items, SelectedIndex = 0, Width = w, FontSize = Ty.Body, MinHeight = 30, Height = 30, Padding = new Thickness(8, 0, 0, 0), VerticalContentAlignment = VerticalAlignment.Center };
             recolor.Add(() => { var k = Skins.Cur; c.Background = new SolidColorBrush(k.Input); c.Foreground = new SolidColorBrush(k.Text); c.BorderBrush = new SolidColorBrush(k.Border); });
             c.SelectionChanged += (s, e) => OptionsChanged();
             return c;
         }
         CheckBox Check(string text)
         {
-            var c = new CheckBox { Content = text, FontSize = Ty.Body, MinHeight = 24, Padding = new Thickness(6, 0, 0, 0) };
+            var c = new CheckBox { Content = text, FontFamily = Ty.Family, FontSize = Ty.Body, MinHeight = 24, Padding = new Thickness(6, 0, 0, 0) };
             recolor.Add(() => c.Foreground = new SolidColorBrush(Skins.Cur.Text));
             c.IsCheckedChanged += (s, e) => OptionsChanged();
             return c;
         }
         TextBox Box()
         {
-            var t = new TextBox { FontSize = Ty.Body, MinHeight = 28, Height = 28, Padding = new Thickness(6, 3), VerticalContentAlignment = VerticalAlignment.Center };
+            var t = new TextBox { FontFamily = Ty.Family, FontSize = Ty.Body, MinHeight = 28, Height = 28, Padding = new Thickness(6, 3), VerticalContentAlignment = VerticalAlignment.Center };
             recolor.Add(() => { var k = Skins.Cur; t.Background = new SolidColorBrush(k.Input); t.Foreground = new SolidColorBrush(k.Text); t.BorderBrush = new SolidColorBrush(k.Border); });
             return t;
         }
@@ -268,12 +268,19 @@ namespace Dawnloader
             AnchorCanvas.Move(lblTools, ux - 14 - Math.Ceiling(ts.Width), (72 - ts.Height) / 2, Math.Ceiling(ts.Width), Math.Ceiling(ts.Height));
         }
 
+        // the browser's own logo (bundled, see Assets/Browsers/LICENSE.txt); the letter is the fallback if it can't be loaded
+        static Avalonia.Media.Imaging.Bitmap BrowserLogo(string name)
+        {
+            try { return new Avalonia.Media.Imaging.Bitmap(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Dawnloader/Assets/Browsers/" + name.ToLowerInvariant() + ".png"))); }
+            catch { return null; }
+        }
+
         ChoiceRow BuildSignIn()
         {
             var c = new ChoiceRow();
             c.Items.Add(new ChoiceRow.Choice { Value = 0, Text = "Off", Tip = "No sign-in - fine for most links" });
             Action<int, string, string, string> browser = (v, name, letter, note) =>
-                c.Items.Add(new ChoiceRow.Choice { Value = v, Letter = letter, Tip = "Use your " + name + " sign-in" + note, Show = BrowserShown(v) });
+                c.Items.Add(new ChoiceRow.Choice { Value = v, Letter = letter, Img = BrowserLogo(name), Tip = "Use your " + name + " sign-in" + note, Show = BrowserShown(v) });
             browser(1, "Firefox", "F", " (works best)");
             browser(3, "Chrome", "C", "\nIf it fails, close Chrome and try again.");
             browser(2, "Edge", "E", "\nIf it fails, close Edge and try again.");

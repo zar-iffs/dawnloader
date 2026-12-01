@@ -19,7 +19,7 @@ namespace Dawnloader.Ui
         static Color C(int r, int g, int b) { return Color.FromRgb((byte)r, (byte)g, (byte)b); }
         static Color A(int a, int r, int g, int b) { return Color.FromArgb((byte)a, (byte)r, (byte)g, (byte)b); }
 
-        public static Skin Cur = Make("Crimson");
+        public static Skin Cur = Make(Default);
         public static event Action Changed;
         public static void Set(string name) { Cur = Make(name); if (Changed != null) Changed(); }
 
@@ -35,6 +35,7 @@ namespace Dawnloader.Ui
             return s;
         }
 
+        public const string Default = "Glass";
         public static readonly string[] Names = { "Crimson", "Midnight", "Glass", "Ocean", "Forest" };
 
         public static Skin Make(string name)

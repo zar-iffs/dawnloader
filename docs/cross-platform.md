@@ -30,7 +30,9 @@ No Mac or Linux test machine: Linux is tested in the sandbox, Mac only via the C
    row icons and clip bar, five skins, About/Terms/Privacy, Details log, supported sites, clipboard catcher.
    Also done in step 3: automatic updates on Windows + Linux x64 (`SelfUpdate.cs`: check at start, download to `<exe>.new`,
    swap on close, "Restart now" and an "Update automatically" switch in About; Mac stays manual, no checksum yet);
-   skins Crimson, Midnight, Glass, Ocean, Forest; brand = sunrise mark + lowercase "dawnloader" in Outfit.
+   skins Crimson, Midnight, Glass (the default), Ocean, Forest; brand = sunrise mark + lowercase "dawnloader" in Outfit.
+   Text everywhere uses one explicit font (`Ty.Family`, Inter); the window shrinks to fit short screens (`MainWindow.FitToScreen`);
+   sign-in buttons show the real browser logos (`Assets/Browsers`, MIT licence file beside them).
 4. [open] Release: GitHub Releases with the four downloads; the old .ps1 updater points Windows users to the new app.
 5. Then new features: shut down when done, plain file links, chapter split for music/podcasts, watch a channel.
 

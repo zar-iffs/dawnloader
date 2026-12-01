@@ -25,7 +25,7 @@ namespace Dawnloader.Ui
 
         public DialogBase(string title, double width)
         {
-            Title = title; Width = width; SizeToContent = SizeToContent.Height; CanResize = false; ShowInTaskbar = false;
+            Title = title; FontFamily = Ty.Family; Width = width; SizeToContent = SizeToContent.Height; CanResize = false; ShowInTaskbar = false;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             TextWidth = width - 44;
             Background = new SolidColorBrush(Skins.Cur.Bg);

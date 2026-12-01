@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
 using System.Threading;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
@@ -34,9 +35,12 @@ namespace Dawnloader
             m.Open(btnSkin);
         }
 
+        bool skinChosen;   // only a skin the person picked is remembered, so the default can still change for everyone else
         public void ChangeSkin(string name)
         {
-            if (busy || name == Skins.Cur.Name) return;
+            if (busy) return;
+            skinChosen = true;
+            if (name == Skins.Cur.Name) return;
             Skins.Set(name); SaveSettings();
             foreach (var r in list.All) r.InvalidateVisual();
         }
@@ -46,6 +50,31 @@ namespace Dawnloader
 
         // ---------------- updating Dawnloader itself (Windows and Linux): look at start, download quietly, install when the app closes
         public const int MaxPasteLinks = 2000;   // more than this makes the list crawl; a normal playlist is far smaller
+        // the size that fits a screen's usable area (in device-independent pixels, window frame included), with a little air around it
+        public static void FitToScreen(double workW, double workH, out double w, out double h, out double minW, out double minH)
+        {
+            w = Math.Min(W, workW - 12); h = Math.Min(H, workH - 12);
+            minW = Math.Min(920, w); minH = Math.Min(780, h);
+        }
+
+        void FitToScreen()
+        {
+            try
+            {
+                var sc = Screens.ScreenFromWindow(this) ?? Screens.Primary; if (sc == null) return;
+                double s = sc.Scaling, chrome = FrameSize.HasValue ? Math.Max(0, FrameSize.Value.Height - ClientSize.Height) : 32, side = FrameSize.HasValue ? Math.Max(0, FrameSize.Value.Width - ClientSize.Width) : 0;
+                var wa = sc.WorkingArea; double w, h, mw, mh;
+                FitToScreen(wa.Width / s - side, wa.Height / s - chrome, out w, out h, out mw, out mh);
+                MinWidth = mw; MinHeight = mh;
+                if (Width > w) Width = w;
+                if (Height > h) Height = h;
+                int pw = (int)Math.Round((Width + side) * s), ph = (int)Math.Round((Height + chrome) * s);   // keep the whole window on the screen
+                int x = Math.Max(wa.X, Math.Min(Position.X, wa.Right - pw)), y = Math.Max(wa.Y, Math.Min(Position.Y, wa.Bottom - ph));
+                if (x != Position.X || y != Position.Y) Position = new PixelPoint(x, y);
+            }
+            catch { }
+        }
+        public IReadOnlyList<ChoiceRow.Choice> SignInChoices { get { return cbCookies.Items; } }
         string relaunchPath;
         // About > Restart now: swap the program now, and only close if that worked (otherwise the app stays open on the current version)
         public bool RestartToUpdate()

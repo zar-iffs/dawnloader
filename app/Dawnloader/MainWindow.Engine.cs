@@ -62,6 +62,7 @@ namespace Dawnloader
             LoadFavicons();
             Opened += (s, e) =>
             {
+                FitToScreen();
                 Engine.CheckVersion(age =>
                 {
                     if (age > 30) SetStatus("yt-dlp is " + age + " days old - click Update yt-dlp (top right) to avoid download errors.", "warn");
@@ -108,7 +109,7 @@ namespace Dawnloader
             s.AFmt = Math.Max(0, cbAFmt.SelectedIndex); s.ABr = Math.Max(0, cbABr.SelectedIndex);
             s.Cookies = cbCookies.SelectedIndex; s.CookieFile = cookiesFilePath;
             s.Subs = ckSubs.IsChecked == true; s.Thumb = ckThumb.IsChecked == true; s.Catch = ckCatch.IsChecked == true;
-            s.Skin = Skins.Cur.Name;
+            if (skinChosen) s.Skin = Skins.Cur.Name;
             s.Save();
         }
 

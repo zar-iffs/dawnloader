@@ -13,8 +13,11 @@ namespace Dawnloader.Ui
         public const double Body = 13.5, Small = 12, CardTitle = 15, Big = 17, TileTitle = 15, Header = 22, HeaderSub = 13, Title = 14;
 
         // the wordmark font (Outfit SemiBold, bundled; licence in Assets/Fonts/OFL.txt)
+        // the one font the whole window uses (Inter, bundled; the system font if it is missing). Controls are measured before they are shown, so every
+        // control that is sized from its text must get this font explicitly - otherwise it is measured in one font and drawn in another.
+        public static readonly FontFamily Family = new FontFamily("fonts:Inter#Inter, $Default");
         public static readonly FontFamily Brand = new FontFamily("avares://Dawnloader/Assets/Fonts#Outfit");
-        public static Typeface Face(bool bold) { return new Typeface(FontFamily.Default, FontStyle.Normal, bold ? FontWeight.Bold : FontWeight.Normal); }
+        public static Typeface Face(bool bold) { return new Typeface(Family, FontStyle.Normal, bold ? FontWeight.Bold : FontWeight.Normal); }
 
         public static FormattedText Text(string s, double px, bool bold, Color c, bool underline = false)
         {
