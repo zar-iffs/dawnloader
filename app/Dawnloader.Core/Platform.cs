@@ -51,6 +51,8 @@ namespace Dawnloader.Core
         public static List<string> ToolSearchPath(string appDir)
         {
             var l = new List<string>();
+            string only = Environment.GetEnvironmentVariable("DAWNLOADER_TOOL_PATH");   // for testing only: search just these folders
+            if (!string.IsNullOrEmpty(only)) { Split(only, l); return l; }
             if (!string.IsNullOrEmpty(appDir)) l.Add(appDir);
             l.Add(ToolsDir);
             if (IsWindows)

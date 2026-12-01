@@ -143,13 +143,26 @@ namespace Dawnloader.Ui
             empty.Foreground = new SolidColorBrush(k.Muted);
         }
 
-        public RowView Add(Item it)
+        // make the rows match the items: existing rows are kept (only new links get a new row)
+        public void Sync(IList<Item> items)
         {
-            var r = new RowView(it); r.Clicked += Select; Rows.Children.Add(r); r.Refresh();
-            empty.IsVisible = false; return r;
+            var want = new List<Control>();
+            foreach (var it in items)
+            {
+                var r = it.Row as RowView;
+                if (r == null) { r = new RowView(it); r.Clicked += Select; r.Refresh(); }
+                want.Add(r);
+            }
+            var have = Rows.Children;
+            bool prefix = have.Count <= want.Count;
+            for (int i = 0; prefix && i < have.Count; i++) if (have[i] != want[i]) prefix = false;
+            if (prefix) { for (int i = have.Count; i < want.Count; i++) have.Add(want[i]); }
+            else { have.Clear(); have.AddRange(want); }
+            if (SelectedRow != null && !want.Contains(SelectedRow)) Select(null);
+            empty.IsVisible = want.Count == 0;
         }
 
-        public void Clear() { Rows.Children.Clear(); SelectedRow = null; empty.IsVisible = true; }
+        public List<RowView> All { get { var l = new List<RowView>(); foreach (var c in Rows.Children) l.Add((RowView)c); return l; } }
 
         public void Select(RowView r)
         {

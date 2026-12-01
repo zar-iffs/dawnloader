@@ -55,6 +55,55 @@ namespace Dawnloader.Core
             PathEnv = string.Join(Path.PathSeparator.ToString(), dirs);
         }
 
+        // yt-dlp version; done(age in days, or -1 if unknown) runs on the window thread
+        public void CheckVersion(Action<int> done)
+        {
+            if (YtDlp == null) { done(-1); return; }
+            L("yt-dlp : " + YtDlp); L("ffmpeg : " + (Ffmpeg ?? "NOT FOUND")); L("deno   : " + (Deno ?? "not found")); L("aria2c : " + (Aria2 ?? "not found"));
+            var r = new Runner(ui); var outp = new StringBuilder();
+            r.Line += s => outp.AppendLine(s);
+            r.Exited += code =>
+            {
+                int age = -1;
+                Match m = Regex.Match(outp.ToString(), @"^\s*(\d{4})\.(\d{2})\.(\d{2})\S*", RegexOptions.Multiline);
+                if (m.Success)
+                {
+                    YtDlpVersion = m.Value.Trim();
+                    try { age = (int)(DateTime.Now - new DateTime(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value))).TotalDays; } catch { }
+                    L("yt-dlp version " + YtDlpVersion + " (" + age + " days old)");
+                    if (age > 30) YtDlpVersion += " (old)";
+                }
+                done(age);
+            };
+            try { r.Start(YtDlp, new List<string> { "--version" }, PathEnv); } catch { done(-1); }
+        }
+
+        // the options changed: sign-in changes re-check links that failed or used the old sign-in; then sizes are recomputed
+        string lastCookies;
+        public void OptionsChanged()
+        {
+            string ck = Options().Cookies ?? "";
+            if (lastCookies != null && ck != lastCookies)
+            {
+                exportedCookies = null;
+                foreach (var it in Items)
+                    if ((it.State == 3 && it.Error != "adult") || it.UseCookies)
+                    { it.State = 0; it.UseCookies = false; it.Formats = null; it.Est = -1; it.Error = null; SetItemStatus(it, "Checking...", ""); }
+            }
+            lastCookies = ck;
+            RecomputeAll(); FetchNext();
+        }
+
+        // the window is closing: stop everything this engine started
+        public void Shutdown()
+        {
+            if (Busy) Cancel();
+            cancelAll = true; driveCancel = true;
+            if (cutProc != null) Platform.KillTree(cutProc);
+            if (dlRunner != null) dlRunner.Kill();
+            if (fetchRunner != null) fetchRunner.Kill();
+        }
+
         // ---------------- links -> items
         public List<Item> Items = new List<Item>();
         public bool Busy { get; private set; }

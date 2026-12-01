@@ -43,15 +43,16 @@ namespace Dawnloader
         public MainWindow()
         {
             Title = "Dawnloader"; Width = W; Height = H; MinWidth = 860; MinHeight = 680;
+            settings = Settings.Load();
+            if (!string.IsNullOrEmpty(settings.Skin)) Skins.Set(settings.Skin);
             Build();
             ApplySkin();
             Skins.Changed += ApplySkin;
             Closed += (s, e) => Skins.Changed -= ApplySkin;
-            tVideo.IsChecked = true; ApplyMode();
-            Init();
+            loading = true; LoadSettings(); loading = false;
+            ApplyMode();
+            Init();   // MainWindow.Engine.cs
         }
-
-        partial void Init();   // MainWindow.Engine.cs
 
         // ---------------- small builders
         TextBlock L(string text, double px, bool bold, Func<Skin, Color> color)
