@@ -576,6 +576,17 @@ namespace YTD
     }
 
     // ------------------------------------------------------------------ process runner (events delivered on UI thread)
+    // The standard list repaints straight onto the screen, so rows blink while their text changes. This one draws off-screen first.
+    public class SmoothListView : ListView
+    {
+        public SmoothListView() { SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true); UpdateStyles(); }
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == 0x14) { m.Result = (IntPtr)1; return; }   // WM_ERASEBKGND: skip the blank-out step that causes the blink
+            base.WndProc(ref m);
+        }
+    }
+
     public class Runner
     {
         Process p; Control ui; public bool Killed;
@@ -667,6 +678,7 @@ namespace YTD
         public long ProbeSize = -1; public bool Probed;
         public bool UseCookies;
         public string Extractor = "", Site = "";
+        public bool NoAria;               // the fast multi-connection download (aria2) failed for this one: use yt-dlp's own downloader
         public bool NoSubs;               // subtitles failed (site limit): this one is downloaded without them
         public bool FastClip; public string TmpDir = "";   // clip: whole video is downloaded to TmpDir first, then cut
         public bool PlForce;              // user asked (right-click) for the whole playlist of a video link
@@ -1373,7 +1385,7 @@ namespace YTD
     // ------------------------------------------------------------------ main window
     public class MainForm : Form, ISurface
     {
-        string dir, ytdlp, ffmpeg, deno, pathEnv, settingsFile, ytdlpVersion = "";
+        string dir, ytdlp, ffmpeg, deno, aria2, pathEnv, settingsFile, ytdlpVersion = "";
         HeaderPanel header; Panel footer; Label lblTitle, lblTools; FlatButton btnUpdate, btnSkin, btnAbout;
         Card cLinks, cOpts, cQueue;
         TextBox txtLinks; Label lblHint; FlatButton btnPaste, btnClear; CheckBox ckCatch;
@@ -1391,6 +1403,7 @@ namespace YTD
         bool busy, cancelAll, loading = true; string lastCookies = "";
         string cookiesFilePath = "", exportedCookies, exportedFor; DateTime exportedAt; string cookieError;
         bool driveFetching; volatile bool driveCancel; bool driveRunning;
+        bool ariaRun; int lastRowTick;
         int dlIndex, attempt; bool saw403, sawBot; string lastErr, lastDest; int plSkipped; List<Item> queue;
         static readonly string[] Fallbacks = { "youtube:player_client=web_safari,android_vr", "youtube:player_client=tv,mweb" };
         static readonly int[] Heights = { 0, 2160, 1440, 1080, 720, 480, 360 };
@@ -1468,8 +1481,9 @@ namespace YTD
             var sb = new StringBuilder(); sb.Append(dir);
             foreach (var p in parts) if (!string.IsNullOrEmpty(p)) { sb.Append(Path.PathSeparator); sb.Append(p); }
             pathEnv = sb.ToString();
-            ytdlp = Find("yt-dlp"); ffmpeg = Find("ffmpeg"); deno = Find("deno");
+            ytdlp = Find("yt-dlp"); ffmpeg = Find("ffmpeg"); deno = Find("deno"); aria2 = Find("aria2c");
             if (deno != null) pathEnv = Path.GetDirectoryName(deno) + Path.PathSeparator + pathEnv;
+            if (aria2 != null) pathEnv = Path.GetDirectoryName(aria2) + Path.PathSeparator + pathEnv;
         }
 
         string Find(string name)
@@ -1716,7 +1730,7 @@ namespace YTD
             lvBox.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
             lvHead = new Panel(); lvHead.Height = T.P(28); lvHead.Dock = DockStyle.Top; lvHead.BackColor = T.Cur.ColHead;
             lvHead.Paint += (s, e) => PaintListHeader(e.Graphics);
-            lv = new ListView(); lv.View = View.Details; lv.FullRowSelect = true; lv.HeaderStyle = ColumnHeaderStyle.None; lv.BorderStyle = BorderStyle.None;
+            lv = new SmoothListView(); lv.View = View.Details; lv.FullRowSelect = true; lv.HeaderStyle = ColumnHeaderStyle.None; lv.BorderStyle = BorderStyle.None;
             lv.Font = T.Body; lv.SmallImageList = thumbs; lv.MultiSelect = false; lv.ShowItemToolTips = true; lv.Dock = DockStyle.Fill;
             lv.BackColor = T.Input; lv.ForeColor = T.Text; lv.OwnerDraw = true;
             lv.Columns.Add("Title", T.P(366)); lv.Columns.Add("Length", T.P(76), HorizontalAlignment.Right);
@@ -1841,14 +1855,19 @@ namespace YTD
         {
             var parts = new List<string>();
             parts.Add(ytdlp == null ? "yt-dlp MISSING" : ("yt-dlp " + (ytdlpVersion == "" ? "\u2713" : ytdlpVersion)));
-            parts.Add(ffmpeg == null ? "ffmpeg MISSING" : "ffmpeg \u2713");
-            parts.Add(deno == null ? "deno missing" : "deno \u2713");
-            lblTools.Text = string.Join("   \u00B7   ", parts.ToArray());
+            // helpers that are present share one tick, so the line stays short: "ffmpeg, deno, aria2 \u2713"
+            var have = new List<string>();
+            if (ffmpeg != null) have.Add("ffmpeg"); else parts.Add("ffmpeg MISSING");
+            if (deno != null) have.Add("deno"); else parts.Add("deno missing");
+            if (aria2 != null) have.Add("aria2"); else parts.Add("aria2 missing");
+            if (have.Count > 0) parts.Insert(1, string.Join(", ", have.ToArray()) + " \u2713");
+            lblTools.Text = string.Join("  \u00B7  ", parts.ToArray());
             PlaceTools();
             var missing = new List<string>();
             if (ytdlp == null) missing.Add("winget install yt-dlp.yt-dlp");
             if (ffmpeg == null) missing.Add("winget install Gyan.FFmpeg");
             if (deno == null) missing.Add("winget install DenoLand.Deno   (recommended for YouTube)");
+            if (aria2 == null) missing.Add("winget install aria2.aria2   (faster downloads: 16 connections)");
             tip.SetToolTip(lblTools, missing.Count == 0 ? "All tools found." : "Click 'Install missing tools' (right), or install them yourself in PowerShell:\n" + string.Join("\n", missing.ToArray()));
             bool need = missing.Count > 0;
             string bt = need ? "Install missing tools" : "Update yt-dlp";
@@ -2379,6 +2398,7 @@ namespace YTD
 
         void SetItemStatus(Item it, string text, string kind, string action = "")
         {
+            if (it.Status == text && it.StatusKind == kind && it.Action == (action ?? "")) return;   // nothing changed: no repaint
             it.Status = text; it.StatusKind = kind; it.Action = action ?? "";
             var si = it.Lvi.SubItems[3]; si.Text = text;
             si.ForeColor = kind == "ok" ? T.Ok : kind == "bad" ? T.Bad : kind == "run" ? T.Accent : T.Muted;
@@ -2655,7 +2675,11 @@ namespace YTD
         // ---------------- download
         List<string> BuildArgs(Item it, Opts o, string extractorArgs)
         {
-            var a = new List<string> { "--newline", "--ignore-config", "--encoding", "utf-8", "-N", "4" };
+            var a = new List<string> { "--newline", "--ignore-config", "--encoding", "utf-8", "-N", "8" };
+            // aria2 splits each ordinary file into up to 16 parts fetched at once (yt-dlp passes -x16 -s16). Streams made of many small
+            // pieces (HLS/DASH) stay with yt-dlp, which fetches 8 pieces at a time (-N 8).
+            ariaRun = aria2 != null && !it.NoAria;
+            if (ariaRun) { a.Add("--downloader"); a.Add("http:aria2c"); a.Add("--downloader-args"); a.Add("aria2c:--summary-interval=1"); }   // the summary makes aria2 send its progress every second (else it arrives only at the end)
             if (ffmpeg != null) { a.Add("--ffmpeg-location"); a.Add(Path.GetDirectoryName(ffmpeg)); }
             string outDir = txtOut.Text.Trim().TrimEnd('\\', '/');
             string clipTag = it.HasClip && !it.IsPlaylist ? " [clip " + Stamp(it.ClipStart) + "-" + Stamp(it.ClipEnd) + "]" : "";
@@ -2735,7 +2759,7 @@ namespace YTD
                 if (it.State < 2) { SetItemStatus(it, "Skipped: still checking", "bad"); continue; }
                 if (only == null && it.Archived && !it.HasClip) { SetItemStatus(it, "Skipped - already downloaded", "", it.DonePath != null ? "show" : "again"); continue; }
                 if (only == null && it.IsPlaylist && it.Count > 0 && it.PlHave >= it.Count && !it.ForceAgain) { SetItemStatus(it, "Skipped - all already downloaded", "", "again"); continue; }
-                it.Done = false; it.NoSubs = false; SetItemStatus(it, "Waiting", ""); queue.Add(it);
+                it.Done = false; it.NoSubs = false; it.NoAria = false; SetItemStatus(it, "Waiting", ""); queue.Add(it);
             }
             if (queue.Count == 0) { SetStatus("Nothing new to download - see the Status column.", T.Warn); return; }
             cancelAll = false; dlIndex = 0; bar.Value = 0;
@@ -2775,6 +2799,14 @@ namespace YTD
             catch (Exception ex) { Log("ERROR: " + ex.Message); OnDlExit(it, -1); }
         }
 
+        // progress lines arrive many times a second; repainting the row that often makes the list flicker. 4 updates a second is plenty.
+        bool RowDue(bool force)
+        {
+            int now = Environment.TickCount;
+            if (!force && unchecked(now - lastRowTick) < 250) return false;
+            lastRowTick = now; return true;
+        }
+
         void OnDlLine(Item it, string line)
         {
             // clips are fetched by ffmpeg: show its progress and speed instead of logging every line
@@ -2784,12 +2816,26 @@ namespace YTD
                 double t = int.Parse(fp.Groups[1].Value) * 3600 + int.Parse(fp.Groups[2].Value) * 60 + double.Parse(fp.Groups[3].Value, CultureInfo.InvariantCulture);
                 double len = Math.Max(1, (it.Duration > 0 ? Math.Min(it.ClipEnd, it.Duration) : it.ClipEnd) - it.ClipStart);
                 double pc = Math.Min(1, t / len); string speed = fp.Groups[4].Value;
-                SetItemStatus(it, "Cutting clip " + (int)(pc * 100) + "%", "run");
+                if (RowDue(pc >= 1)) SetItemStatus(it, "Cutting clip " + (int)(pc * 100) + "%", "run");
                 bar.Value = (dlIndex + pc) / queue.Count;
                 SetStatus("Downloading " + (dlIndex + 1) + " of " + queue.Count + ": " + it.Title + "  \u00B7  " + speed + "\u00D7 real time", T.Text);
                 if (ffLines++ % 20 == 0) Log(line);
                 return;
             }
+            // aria2's own progress line: [#2089b0 36MiB/88MiB(41%) CN:16 DL:16MiB ETA:3s]
+            Match ar = Regex.Match(line, @"\[#\w+\s+([^/\s]+)/([^(\s]+)\((\d+)%\)\s+CN:(\d+)\s+DL:(\S+?)(?:\s+ETA:(\w+))?\]");
+            if (ar.Success)
+            {
+                int pc = int.Parse(ar.Groups[3].Value); string eta = ar.Groups[6].Value, spd = ar.Groups[5].Value + "/s";
+                string pl = plCount > 0 ? " (" + plIdx + "/" + plCount + ")" : "";
+                if (RowDue(pc >= 100))
+                    SetItemStatus(it, (it.FastClip ? "Full video " : "Downloading ") + pc + "%" + pl + (eta != "" ? "  \u00B7  " + eta + " left" : ""), "run");
+                double frac = plCount > 0 ? ((plIdx - 1) + pc / 100.0) / plCount : pc / 100.0;
+                bar.Value = (dlIndex + frac) / queue.Count;
+                SetStatus("Downloading " + (dlIndex + 1) + " of " + queue.Count + ": " + it.Title + "  \u00B7  " + spd + "  \u00B7  " + ar.Groups[4].Value + " connections" + (eta != "" ? "  \u00B7  " + eta + " left" : ""), T.Text);
+                return;
+            }
+            if (ariaRun && (line.Trim() == "" || Regex.IsMatch(line, @"^\s*(\*\*\* Download Progress Summary|={10,}|-{10,}|FILE: )"))) return;   // aria2's summary frame
             Match m = Regex.Match(line, @"^\[download\]\s+([\d.]+)%(.*)");
             if (m.Success)
             {
@@ -2799,7 +2845,7 @@ namespace YTD
                 string extra = sp.Success ? "  \u00B7  " + sp.Groups[1].Value + "  \u00B7  " + sp.Groups[2].Value + " left" : "";
                 string pl = plCount > 0 ? " (" + plIdx + "/" + plCount + ")" : "";
                 string rowEta = sp.Success && Regex.IsMatch(sp.Groups[2].Value, @"\d") ? "  \u00B7  " + sp.Groups[2].Value + " left" : "";
-                SetItemStatus(it, (it.FastClip ? "Full video " : "Downloading ") + (int)pct + "%" + pl + rowEta, "run");
+                if (RowDue(pct >= 100)) SetItemStatus(it, (it.FastClip ? "Full video " : "Downloading ") + (int)pct + "%" + pl + rowEta, "run");
                 double frac = plCount > 0 ? ((plIdx - 1) + pct / 100.0) / plCount : pct / 100.0;
                 bar.Value = (dlIndex + frac) / queue.Count;
                 SetStatus("Downloading " + (dlIndex + 1) + " of " + queue.Count + ": " + it.Title + extra, T.Text);
@@ -3062,6 +3108,12 @@ namespace YTD
             {
                 it.NoSubs = true; attempt = 0;
                 Log("--- The site refused the subtitles (" + Friendly(lastErr, 40) + "). Downloading the video without them ---");
+                StartItem(it, null); return;
+            }
+            if (ariaRun && !it.NoAria && lastErr != null && Regex.IsMatch(lastErr, "aria2c|exited with code|HTTP Error|Connection|timed out", RegexOptions.IgnoreCase))
+            {
+                it.NoAria = true;
+                Log("--- The fast 16-connection download failed (" + Friendly(lastErr, 40) + "). Trying again with a normal download ---");
                 StartItem(it, null); return;
             }
             if (saw403 && it.Kind == "youtube" && attempt < Fallbacks.Length)
@@ -3790,7 +3842,7 @@ namespace YTD
             WindowState = state;
             loading = false; lastCookies = GetOpts().Cookies;
             ApplyMode(); debounce.Stop(); SyncItems();
-            foreach (var it in items) SetItemStatus(it, it.Status, it.StatusKind, it.Action);
+            foreach (var it in items) { string st = it.Status; it.Status = null; SetItemStatus(it, st, it.StatusKind, it.Action); }   // new colours
             UpdateToolsLabel(); UpdateSummary(); ApplyWindowTheme(); StartClipboardWatch();
             Invalidate(true);
             SetStatus("Skin: " + name + ".", T.Muted);
@@ -3941,7 +3993,7 @@ namespace YTD
                 d.ShowDialog(this);
             }
         }
-        const string AppVersion = "2026.11.7";
+        const string AppVersion = "2026.12.1";
         const string GitHubUrl = "https://github.com/zar-iffs";
 
         void ShowTerms()
@@ -4085,6 +4137,8 @@ namespace YTD
                               "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip") });
             if (deno == null) l.Add(new ToolPkg { Name = "deno", File = "deno.zip", Size = 43, Pick = new[] { "deno.exe" },
                 Urls = Mirror("https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip") });
+            if (aria2 == null) l.Add(new ToolPkg { Name = "aria2", File = "aria2.zip", Size = 3, Pick = new[] { "aria2c.exe" },
+                Urls = Mirror("https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0-win-64bit-build1.zip") });
             return l;
         }
 

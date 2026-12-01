@@ -2,7 +2,7 @@
 
 One-click Windows downloader for video and audio from YouTube, TikTok, Instagram, Facebook, X,
 Google Drive and 1000+ other sites (adult sites are blocked). A PowerShell launcher plus a WinForms window (C#) around
-yt-dlp / ffmpeg / deno. Nothing is uploaded anywhere; everything runs on your PC.
+yt-dlp / ffmpeg / deno / aria2. Nothing is uploaded anywhere; everything runs on your PC.
 
 ![Dawnloader](docs/screens/dawnloader-crimson.png)
 
@@ -21,7 +21,7 @@ yt-dlp / ffmpeg / deno. Nothing is uploaded anywhere; everything runs on your PC
 ## Use
 Download [`releases/Dawnloader-2026.11.zip`](releases/Dawnloader-2026.11.zip), extract it, and double-click `Start Dawnloader.bat`
 (or keep `dist/Dawnloader.ps1` and `Start Dawnloader.bat` together in one folder).
-On first run the app offers to download yt-dlp, ffmpeg and deno (~180 MB, no admin) into
+On first run the app offers to download yt-dlp, ffmpeg, deno and aria2 (~185 MB, no admin) into
 `%LOCALAPPDATA%\Dawnloader\tools`.
 
 ## Privacy
