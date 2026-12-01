@@ -13,7 +13,7 @@ case $RID in
   linux-*) mkdir -p "$PUB/pkg/Dawnloader" && cp "$PUB/Dawnloader" "$PUB/pkg/Dawnloader/" && chmod +x "$PUB/pkg/Dawnloader/Dawnloader"
            tar -C "$PUB/pkg" -czf "$OUT/Dawnloader-$VER-linux-x64.tar.gz" Dawnloader ;;
   osx-*)   ARCH=${RID#osx-}; APP="$PUB/Dawnloader.app"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-           cp "$PUB"/Dawnloader "$PUB"/*.dylib "$APP/Contents/MacOS/"
+           for f in "$PUB"/*; do [ "$f" != "$APP" ] && cp -R "$f" "$APP/Contents/MacOS/"; done   # the program (+ any .dylib it did not bundle)
            cat > "$APP/Contents/Info.plist" <<PL
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
