@@ -19,6 +19,6 @@ namespace Dawnloader
     {
         [STAThread]
         public static void Main(string[] args) { BuildApp().StartWithClassicDesktopLifetime(args); }
-        public static AppBuilder BuildApp() { return AppBuilder.Configure<App>().UsePlatformDetect().LogToTrace(); }
+        public static AppBuilder BuildApp() { return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace(); }
     }
 }

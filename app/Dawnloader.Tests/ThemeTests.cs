@@ -21,7 +21,7 @@ namespace Dawnloader.Tests
             Assert.True(Skins.Make("Midnight").Dark); Assert.True(Skins.Make("Glass").Glass);
         }
 
-        [Fact]
+        [AvaloniaFact]
         public void SetRaisesChanged()
         {
             int n = 0; Action h = () => n++;
