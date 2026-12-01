@@ -42,7 +42,26 @@ namespace Dawnloader
         }
 
         // ---------------- About, sites, details
-        void ShowAbout() { var a = new AboutWindow { Busy = busy }; a.ShowDialog(this); }
+        void ShowAbout() { var a = new AboutWindow(busy, settings.AutoUpdate, v => settings.AutoUpdate = v, () => { restartAfterClose = true; Close(); }); a.ShowDialog(this); }
+
+        // ---------------- updating Dawnloader itself (Windows and Linux): look at start, download quietly, install when the app closes
+        bool restartAfterClose;
+        async void StartAutoUpdate()
+        {
+            string exe;
+            if (!SelfUpdate.CanReplace(out exe)) return;
+            SelfUpdate.Cleanup(exe);   // the copy we replaced last time
+            if (!settings.AutoUpdate) return;
+            try
+            {
+                var r = await Updates.Check();
+                if (closed || !r.Newer || r.AssetUrl == null || SelfUpdate.PendingVersion != null) return;
+                await SelfUpdate.Stage(r.AssetUrl, SelfUpdate.AssetSuffix(), exe, null);
+                SelfUpdate.PendingVersion = r.Latest;
+                if (!closed && !busy) SetStatus("Dawnloader " + r.Latest + " is downloaded. It installs when you close Dawnloader (or restart from About).", "ok");
+            }
+            catch { }   // no internet or a bad download: stay on this version, try again next start
+        }
         void ShowSites() { new SitesWindow(Engine.YtDlp, Engine.YtDlpVersion).ShowDialog(this); }
         void ShowLog()
         {

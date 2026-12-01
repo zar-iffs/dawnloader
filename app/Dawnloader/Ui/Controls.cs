@@ -53,6 +53,7 @@ namespace Dawnloader.Ui
         public FlatButton(string text, string icon, int kind) { this.text = text; IconName = icon; Kind = kind; }
         public string Text { get { return text; } set { text = value; InvalidateVisual(); } }
         protected override void Activate() { if (Click != null) Click(); }
+        public void PerformClick() { if (IsEnabled) Activate(); }
 
         public double PreferredWidth(double height)
         {

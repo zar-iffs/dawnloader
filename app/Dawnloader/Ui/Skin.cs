@@ -35,7 +35,7 @@ namespace Dawnloader.Ui
             return s;
         }
 
-        public static readonly string[] Names = { "Crimson", "Midnight", "Glass", "Sunrise", "Forest" };
+        public static readonly string[] Names = { "Crimson", "Midnight", "Glass", "Ocean", "Forest" };
 
         public static Skin Make(string name)
         {
@@ -67,14 +67,14 @@ namespace Dawnloader.Ui
                     s.Track = A(150, 255, 255, 255); s.DangerBg = A(200, 255, 255, 255); s.DangerHover = A(235, 255, 236, 240); s.DangerBorder = C(236, 176, 190);
                     s.TextOff = C(150, 156, 180); s.ColHead = C(241, 242, 253);
                     break;
-                case "Sunrise":
+                case "Ocean":
                     s = LightBase(name);
-                    s.Bg = s.Bg2 = C(250, 246, 240); s.Border = s.Line = C(236, 226, 214);
-                    s.Text = C(46, 32, 24); s.Muted = C(128, 108, 94); s.Hint = C(170, 150, 136);
-                    s.Accent = C(232, 89, 12); s.AccentDark = C(196, 70, 6); s.AccentHover = C(245, 110, 30); s.AccentTint = C(255, 240, 228); s.AccentOff = C(245, 180, 140);
-                    s.Soft = C(246, 238, 230); s.Hover = C(252, 248, 243); s.Down = C(242, 234, 225); s.BorderHover = C(214, 196, 180);
-                    s.HeadA = C(247, 103, 7); s.HeadB = C(214, 51, 108); s.HeadSub = C(255, 232, 220); s.LogoCut = C(222, 72, 50);
-                    s.Track = C(238, 228, 218); s.ColHead = C(252, 248, 243);
+                    s.Bg = s.Bg2 = C(238, 247, 248); s.Border = s.Line = C(212, 229, 232);
+                    s.Text = C(16, 40, 48); s.Muted = C(82, 112, 120); s.Hint = C(132, 160, 168);
+                    s.Accent = C(8, 145, 178); s.AccentDark = C(14, 116, 144); s.AccentHover = C(6, 164, 202); s.AccentTint = C(224, 245, 250); s.AccentOff = C(140, 205, 222);
+                    s.Soft = C(230, 242, 245); s.Hover = C(244, 250, 251); s.Down = C(220, 236, 240); s.BorderHover = C(160, 196, 204);
+                    s.HeadA = C(8, 145, 178); s.HeadB = C(12, 52, 104); s.HeadSub = C(214, 240, 248); s.LogoCut = C(14, 116, 144);
+                    s.Track = C(214, 230, 234); s.ColHead = C(244, 250, 251);
                     break;
                 case "Forest":
                     s = LightBase(name);

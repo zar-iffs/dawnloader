@@ -1,0 +1,152 @@
+// Updating Dawnloader itself (Windows and Linux): download the new program next to the running one as "<exe>.new",
+// and swap the two when the app closes. The running file is renamed, never overwritten, so it works while the app is open
+// (Windows allows renaming a running exe). The Mac app is a signed-by-you bundle, so there the person downloads it themselves.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Net.Http;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+
+namespace Dawnloader.Core
+{
+    public static class SelfUpdate
+    {
+        public static string PendingVersion;   // set once a new version is downloaded and waiting for the app to close
+
+        // the ending of this system's file in a release (see tools/package.sh); null where we don't update in place
+        public static string AssetSuffix()
+        {
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) return "-windows.zip";
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) && RuntimeInformation.OSArchitecture == Architecture.X64) return "-linux-x64.tar.gz";
+            return null;
+        }
+
+        public static string PickAsset(object assets, string suffix)
+        {
+            var list = assets as object[];
+            if (list == null || suffix == null) return null;
+            foreach (var o in list)
+            {
+                var d = o as Dictionary<string, object>; object n, u;
+                if (d != null && d.TryGetValue("name", out n) && Convert.ToString(n).EndsWith(suffix, StringComparison.OrdinalIgnoreCase) && d.TryGetValue("browser_download_url", out u))
+                    return Convert.ToString(u);
+            }
+            return null;
+        }
+
+        // the program file to replace, or false when this copy can't update itself (Mac, a dev build, a read-only folder)
+        public static bool CanReplace(out string exe)
+        {
+            exe = Environment.GetEnvironmentVariable("DAWNLOADER_SELF_PATH");   // for testing only
+            if (!string.IsNullOrEmpty(exe)) return true;
+            exe = null;
+            if (AssetSuffix() == null) return false;
+            var asm = Assembly.GetEntryAssembly();
+            if (asm == null || !string.IsNullOrEmpty(asm.Location)) return false;   // not a single-file program (run from a build folder)
+            string p = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(p) || !File.Exists(p)) return false;
+            try
+            {
+                string probe = Path.Combine(Path.GetDirectoryName(p), ".dawnloader-write-test-" + Guid.NewGuid().ToString("N").Substring(0, 6));
+                File.WriteAllText(probe, ""); File.Delete(probe);
+            }
+            catch { return false; }
+            exe = p; return true;
+        }
+
+        public static async Task<string> Stage(string url, string suffix, string exe, Action<double> progress)
+        {
+            string work = Path.Combine(Path.GetTempPath(), "dawnloader-update-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(work);
+            string neu = exe + ".new", part = neu + ".part";
+            try
+            {
+                string arc = Path.Combine(work, "download");
+                using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) })
+                {
+                    http.DefaultRequestHeaders.UserAgent.ParseAdd("Dawnloader/" + AppInfo.Version);
+                    using (var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
+                    {
+                        resp.EnsureSuccessStatusCode();
+                        long total = resp.Content.Headers.ContentLength ?? -1, got = 0;
+                        using (var src = await resp.Content.ReadAsStreamAsync())
+                        using (var dst = File.Create(arc))
+                        {
+                            var buf = new byte[81920]; int n;
+                            while ((n = await src.ReadAsync(buf, 0, buf.Length)) > 0)
+                            {
+                                dst.Write(buf, 0, n); got += n;
+                                if (progress != null && total > 0) progress(Math.Min(0.99, (double)got / total));
+                            }
+                        }
+                    }
+                }
+                if (suffix.EndsWith(".zip"))
+                {
+                    using (var zf = ZipFile.OpenRead(arc))
+                    {
+                        ZipArchiveEntry e = null;
+                        foreach (var x in zf.Entries) if (x.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) { e = x; break; }
+                        if (e == null) throw new InvalidDataException("the download has no program in it");
+                        e.ExtractToFile(part, true);
+                    }
+                }
+                else
+                {
+                    string ex = Path.Combine(work, "x"); Directory.CreateDirectory(ex);
+                    var psi = new ProcessStartInfo("tar") { UseShellExecute = false, RedirectStandardError = true };
+                    psi.ArgumentList.Add("-xzf"); psi.ArgumentList.Add(arc); psi.ArgumentList.Add("-C"); psi.ArgumentList.Add(ex);
+                    using (var p = Process.Start(psi)) { p.StandardError.ReadToEnd(); p.WaitForExit(); if (p.ExitCode != 0) throw new InvalidDataException("the download could not be unpacked"); }
+                    string prog = Path.Combine(ex, "Dawnloader", "Dawnloader");
+                    if (!File.Exists(prog)) throw new InvalidDataException("the download has no program in it");
+                    File.Copy(prog, part, true);
+                    try { File.SetUnixFileMode(part, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute); } catch { }
+                }
+                if (new FileInfo(part).Length == 0) throw new InvalidDataException("the downloaded program is empty");
+                if (File.Exists(neu)) File.Delete(neu);
+                File.Move(part, neu);
+                if (progress != null) progress(1.0);
+                return neu;
+            }
+            catch { try { if (File.Exists(part)) File.Delete(part); } catch { } throw; }
+            finally { try { Directory.Delete(work, true); } catch { } }
+        }
+
+        public static bool Staged(string exe) { return File.Exists(exe + ".new"); }
+
+        // swaps in the staged program: the running file becomes "<exe>.old" (removed by Cleanup on the next start)
+        public static bool Apply(string exe)
+        {
+            string neu = exe + ".new", old = exe + ".old";
+            if (!File.Exists(neu)) return false;
+            bool moved = false;
+            try
+            {
+                if (File.Exists(old)) File.Delete(old);
+                File.Move(exe, old); moved = true;
+                File.Move(neu, exe);
+                return true;
+            }
+            catch
+            {
+                if (moved && !File.Exists(exe)) { try { File.Move(old, exe); } catch { } }
+                return false;
+            }
+        }
+
+        public static void Cleanup(string exe)
+        {
+            try { if (File.Exists(exe + ".old")) File.Delete(exe + ".old"); } catch { }
+            try { if (File.Exists(exe + ".new.part")) File.Delete(exe + ".new.part"); } catch { }
+        }
+
+        public static void Relaunch(string exe)
+        {
+            try { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false }); } catch { }
+        }
+    }
+}

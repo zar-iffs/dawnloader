@@ -13,7 +13,7 @@ namespace Dawnloader.Tests
         [Fact]
         public void EverySkinHasColours()
         {
-            Assert.Equal(new[] { "Crimson", "Midnight", "Glass", "Sunrise", "Forest" }, Skins.Names);
+            Assert.Equal(new[] { "Crimson", "Midnight", "Glass", "Ocean", "Forest" }, Skins.Names);
             foreach (var n in Skins.Names) { var s = Skins.Make(n); Assert.Equal(n, s.Name); Assert.True(s.Accent.A > 0); Assert.True(s.Text.A > 0); }
             Assert.Equal("Crimson", Skins.Make("Nonsense").Name);
             Assert.Equal(Color.FromRgb(240, 72, 92), Skins.Make("Midnight").Accent);

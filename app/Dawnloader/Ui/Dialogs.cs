@@ -90,9 +90,9 @@ namespace Dawnloader.Ui
             }
         }
 
-        public AboutWindow() : base("About Dawnloader", 500)
+        public AboutWindow(bool busy = false, bool auto = true, Action<bool> setAuto = null, Action restart = null) : base("About Dawnloader", 500)
         {
-            var k = Skins.Cur;
+            var k = Skins.Cur; Busy = busy;
             var top = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Margin = new Thickness(0, 2, 0, 18) };
             top.Children.Add(new Logo { Width = 56, Height = 56 });
             var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 4 };
@@ -118,18 +118,44 @@ namespace Dawnloader.Ui
             var msg = Para("", Ty.Small, false, k.Muted, 6); msg.MinHeight = 34;
             var upd = new FlatButton("Check for updates", "refresh", 1) { Width = 190, Height = 38, HorizontalAlignment = HorizontalAlignment.Left };
             Body.Children.Add(upd);
+            var chk = new CheckBox { Content = "Update automatically", IsChecked = auto, FontSize = Ty.Body, Margin = new Thickness(0, 6, 0, 0), Foreground = new SolidColorBrush(k.Text) };
+            chk.IsCheckedChanged += (s, e) => { if (setAuto != null) setAuto(chk.IsChecked == true); };
+            ToolTip.SetTip(chk, "When Dawnloader starts it looks for a newer version, downloads it quietly and installs it when you close the app.");
+            Body.Children.Add(chk);
             string url = null;
             Action<string, Color> say = (t, c) => { msg.Text = t; msg.Foreground = new SolidColorBrush(c); };
+            Action showReady = () =>
+            {
+                upd.Text = "Restart now";
+                say("Version " + SelfUpdate.PendingVersion + " is downloaded. It installs when you close Dawnloader, or you can restart now.", k.Ok);
+            };
+            if (SelfUpdate.PendingVersion != null) showReady();
             upd.Click += async () =>
             {
+                if (SelfUpdate.PendingVersion != null)
+                {
+                    if (Busy) { say("Finish the current downloads first, then restart.", k.Warn); return; }
+                    if (restart != null) restart();
+                    return;
+                }
                 if (url != null) { Platform.OpenUrl(url); return; }
-                if (Busy) { say("Finish the current downloads first, then check again.", k.Warn); return; }
                 upd.IsEnabled = false; say("Checking GitHub...", k.Muted);
                 var r = await Updates.Check();
-                upd.IsEnabled = true;
-                if (r.Error != null) say(r.Error.Contains("404") ? "No release is published on GitHub yet." : "Couldn't reach GitHub. Check your internet connection and try again.", k.Bad);
-                else if (r.Newer) { url = r.Url; upd.Text = "Download it"; say("Version " + r.Latest + " is available (you have " + AppInfo.Version + "). Download it, then replace this app with it.", k.Ok); }
-                else say("You have the latest version (" + AppInfo.Version + ").", k.Ok);
+                string exe;
+                if (r.Error != null) { upd.IsEnabled = true; say(r.Error.Contains("404") ? "No release is published on GitHub yet." : "Couldn't reach GitHub. Check your internet connection and try again.", k.Bad); }
+                else if (r.Newer && r.AssetUrl != null && SelfUpdate.CanReplace(out exe))
+                {
+                    try
+                    {
+                        say("Downloading version " + r.Latest + "...", k.Muted);
+                        await SelfUpdate.Stage(r.AssetUrl, SelfUpdate.AssetSuffix(), exe, p => say("Downloading version " + r.Latest + "... " + (int)(p * 100) + "%", k.Muted));
+                        SelfUpdate.PendingVersion = r.Latest; showReady();
+                    }
+                    catch { url = r.Url; upd.Text = "Download it"; say("Version " + r.Latest + " is available, but it couldn't be installed automatically. Download it and replace this app.", k.Warn); }
+                    upd.IsEnabled = true;
+                }
+                else if (r.Newer) { upd.IsEnabled = true; url = r.Url; upd.Text = "Download it"; say("Version " + r.Latest + " is available (you have " + AppInfo.Version + "). Download it, then replace this app with it.", k.Ok); }
+                else { upd.IsEnabled = true; say("You have the latest version (" + AppInfo.Version + ").", k.Ok); }
             };
             OkButton();
         }
@@ -150,7 +176,7 @@ namespace Dawnloader.Ui
                 "# Privacy",
                 "Dawnloader has no account, no ads and no tracking. It does not collect or send any information about you.",
                 "# What it connects to",
-                "Only the sites of the links you add (to check, preview and download them), those sites' icons for the header, and the official download pages of the helper tools when you install or update them. 'Check for updates' in About asks this project's GitHub page for the newest version number. Neither happens unless you click.",
+                "Only the sites of the links you add (to check, preview and download them), those sites' icons for the header, and the official download pages of the helper tools when you install or update them. When it starts, Dawnloader asks this project's GitHub page for the newest version number and, if there is one, downloads it and installs it when you close the app. Turn that off with 'Update automatically' in About; 'Check for updates' there does it on demand.",
                 "# Sign-in",
                 "If you pick a browser under Sign in with, the login saved in that browser is used on this computer and sent only to the site you are downloading from. A temporary copy is kept in your temp folder and deleted when Dawnloader closes.",
                 "# Files on your computer",

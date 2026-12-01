@@ -1,12 +1,12 @@
 // "Check for updates": looks at the newest GitHub release and, if it is newer, hands back the page to download it from.
-// (No silent self-replacing: the new app is unsigned on Mac, so the person downloads the new version themselves.)
+// (Windows and Linux then replace themselves - see SelfUpdate; on the unsigned Mac app the person downloads the new version.)
 using System;
 using System.Net.Http;
 using System.Threading.Tasks;
 
 namespace Dawnloader.Core
 {
-    public class UpdateInfo { public bool Newer; public string Latest, Url, Error; }
+    public class UpdateInfo { public bool Newer; public string Latest, Url, Error, AssetUrl; }
 
     public static class Updates
     {
@@ -32,13 +32,14 @@ namespace Dawnloader.Core
                 using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) })
                 {
                     http.DefaultRequestHeaders.UserAgent.ParseAdd("Dawnloader/" + AppInfo.Version);
-                    string txt = await http.GetStringAsync(apiUrl ?? ("https://api.github.com/repos/" + AppInfo.Repo + "/releases/latest"));
+                    string txt = await http.GetStringAsync(apiUrl ?? Environment.GetEnvironmentVariable("DAWNLOADER_UPDATE_API") ?? ("https://api.github.com/repos/" + AppInfo.Repo + "/releases/latest"));
                     var d = Json.Parse(txt) as System.Collections.Generic.Dictionary<string, object>;
                     object tag, url;
                     if (d == null || !d.TryGetValue("tag_name", out tag)) { r.Error = "no release found"; return r; }
                     r.Latest = Convert.ToString(tag).TrimStart('v', 'V');
                     r.Url = d.TryGetValue("html_url", out url) ? Convert.ToString(url) : "https://github.com/" + AppInfo.Repo + "/releases/latest";
                     r.Newer = IsNewer(r.Latest, AppInfo.Version);
+                    object assets; d.TryGetValue("assets", out assets); r.AssetUrl = SelfUpdate.PickAsset(assets, SelfUpdate.AssetSuffix());
                 }
             }
             catch (Exception ex) { r.Error = ex.InnerException != null ? ex.InnerException.Message : ex.Message; }

@@ -11,7 +11,7 @@ namespace Dawnloader.Core
         public bool Audio;
         public int Quality = 3, Container, AFmt, ABr, Cookies;      // positions in the drop-down lists
         public string CookieFile = "";
-        public bool Subs, Thumb = true, Catch;
+        public bool Subs, Thumb = true, Catch, AutoUpdate = true;
         public string Skin = "";
         // "Exact" clip cutting is deliberately NOT stored: it starts off every run
 
@@ -31,6 +31,7 @@ namespace Dawnloader.Core
             s.Thumb = !d.TryGetValue("Thumb", out v) || v == "1";
             s.Catch = d.TryGetValue("Catch", out v) && v == "1";
             if (d.TryGetValue("Skin", out v)) s.Skin = v;
+            if (d.TryGetValue("AutoUpdate", out v)) s.AutoUpdate = v != "0";
             return s;
         }
 
@@ -47,7 +48,7 @@ namespace Dawnloader.Core
                 string p = path ?? FilePath; Directory.CreateDirectory(Path.GetDirectoryName(p));
                 File.WriteAllLines(p, new[] {
                     "OutDir=" + OutDir, "Mode=" + (Audio ? "Audio" : "Video"), "Quality=" + Quality, "Container=" + Container, "AFmt=" + AFmt, "ABr=" + ABr,
-                    "Cookies=" + Cookies, "CookieFile=" + CookieFile, "Subs=" + (Subs ? 1 : 0), "Thumb=" + (Thumb ? 1 : 0), "Catch=" + (Catch ? 1 : 0), "Skin=" + Skin });
+                    "Cookies=" + Cookies, "CookieFile=" + CookieFile, "Subs=" + (Subs ? 1 : 0), "Thumb=" + (Thumb ? 1 : 0), "Catch=" + (Catch ? 1 : 0), "Skin=" + Skin, "AutoUpdate=" + (AutoUpdate ? 1 : 0) });
             }
             catch { }
         }
