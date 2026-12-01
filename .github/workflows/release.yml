@@ -1,0 +1,56 @@
+name: Publish release
+# Run by hand: Actions > Publish release > Run workflow. Builds the four downloads and attaches them to a GitHub release.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (must match the version in app/Dawnloader.Core/AppInfo.cs, e.g. v2026.12.1)'
+        required: true
+        default: 'v2026.12.1'
+      prerelease:
+        description: 'Mark as pre-release (the app only offers updates from full releases)'
+        type: boolean
+        default: true
+jobs:
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { os: ubuntu-latest, rid: linux-x64 }
+          - { os: ubuntu-latest, rid: win-x64 }
+          - { os: macos-latest,  rid: osx-arm64 }
+          - { os: macos-latest,  rid: osx-x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '8.0.x' }
+      - run: tools/package.sh ${{ matrix.rid }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dawnloader-${{ matrix.rid }}
+          path: releases/new/*
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dawnloader-*
+          merge-multiple: true
+          path: assets
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la assets
+          flag=""
+          if [ "${{ inputs.prerelease }}" = "true" ]; then flag="--prerelease"; fi
+          gh release create "${{ inputs.tag }}" assets/* $flag \
+            --target "${{ github.sha }}" \
+            --title "Dawnloader ${{ inputs.tag }} - cross-platform" \
+            --notes-file docs/release-notes-preview.md
