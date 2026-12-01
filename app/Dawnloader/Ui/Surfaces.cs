@@ -14,9 +14,9 @@ namespace Dawnloader.Ui
             grad.GradientStops.Add(new GradientStop(k.HeadA, 0)); grad.GradientStops.Add(new GradientStop(k.HeadB, 1));
             g.FillRectangle(grad, new Rect(0, 0, W, H));
             if (k.Glass) g.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(200, 255, 255, 255)), 1), new Point(0, H - 0.5), new Point(W, H - 0.5));
-            double d = 40;
-            g.DrawEllipse(new SolidColorBrush(k.LogoBg), null, new Rect(20, (H - d) / 2, d, d));
-            Icons.DrawLogo(g, new Rect(25, (H - d) / 2 + 6, 30, 30), k.LogoFg, k.LogoCut);
+            double d = 42;
+            g.DrawRectangle(new SolidColorBrush(k.LogoBg), null, new Rect(20, (H - d) / 2, d, d), 11, 11);
+            Icons.DrawLogo(g, new Rect(20 + 4.5, (H - d) / 2 + 4.5, d - 9, d - 9), k.LogoFg);
         }
     }
 

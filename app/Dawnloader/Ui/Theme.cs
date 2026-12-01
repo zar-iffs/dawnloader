@@ -12,6 +12,8 @@ namespace Dawnloader.Ui
         // the Windows app's sizes in pixels (T.Init)
         public const double Body = 13.5, Small = 12, CardTitle = 15, Big = 17, TileTitle = 15, Header = 22, HeaderSub = 13, Title = 14;
 
+        // the wordmark font (Outfit SemiBold, bundled; licence in Assets/Fonts/OFL.txt)
+        public static readonly FontFamily Brand = new FontFamily("avares://Dawnloader/Assets/Fonts#Outfit");
         public static Typeface Face(bool bold) { return new Typeface(FontFamily.Default, FontStyle.Normal, bold ? FontWeight.Bold : FontWeight.Normal); }
 
         public static FormattedText Text(string s, double px, bool bold, Color c, bool underline = false)

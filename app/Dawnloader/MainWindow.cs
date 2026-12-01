@@ -43,7 +43,7 @@ namespace Dawnloader
 
         public MainWindow()
         {
-            Title = "Dawnloader"; Width = W; Height = H; MinWidth = 920; MinHeight = 780;
+            Title = "Dawnloader"; Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Dawnloader/Assets/icon.png"))); Width = W; Height = H; MinWidth = 920; MinHeight = 780;
             settings = Settings.Load();
             if (!string.IsNullOrEmpty(settings.Skin)) Skins.Set(settings.Skin);
             Build();
@@ -119,7 +119,7 @@ namespace Dawnloader
 
             // header
             header = root.Put(new HeaderPanel { DesignWidth = W, DesignHeight = 72 }, 0, 0, W, 72, Anchor.TopLR);
-            lblTitle = L("Dawnloader", Ty.Header, true, k => k.HeadText);
+            lblTitle = L("dawnloader", Ty.Header + 3, true, k => k.HeadText); lblTitle.FontFamily = Ty.Brand; lblTitle.FontWeight = FontWeight.SemiBold;
             header.Put(lblTitle, 72, 8, 200, 30);
             sites = new SiteStrip();
             foreach (var spec in new[] { "YouTube|Y", "TikTok|T", "Instagram|I", "Facebook|f", "X (Twitter)|X", "Google Drive|D" })

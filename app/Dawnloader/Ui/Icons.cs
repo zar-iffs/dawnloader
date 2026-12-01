@@ -11,7 +11,7 @@ namespace Dawnloader.Ui
         public static void Draw(DrawingContext g, string name, Rect b, Color c)
         {
             if (string.IsNullOrEmpty(name)) return;
-            if (name == "logo") { DrawLogo(g, b, c, c); return; }
+            if (name == "logo") { DrawLogo(g, b, c); return; }
             double k = b.Width / 24.0;
             Func<double, double, Point> P = (x, y) => new Point(b.X + x * k, b.Y + y * k);
             Func<double, double, double, double, Rect> R = (x, y, w, h) => new Rect(b.X + x * k, b.Y + y * k, w * k, h * k);
@@ -87,29 +87,28 @@ namespace Dawnloader.Ui
             }
         }
 
-        // the sunrise-with-arrow logo
-        public static void DrawLogo(DrawingContext g, Rect b, Color sun, Color cut)
+        // the sunrise logo: a half sun with five rays, the horizon, and two fading reflection lines (drawn on a 96 x 96 grid)
+        public static void DrawLogo(DrawingContext g, Rect b, Color sun)
         {
-            double k = b.Width / 24.0;
+            double k = b.Width / 96.0;
             Func<double, double, Point> P = (x, y) => new Point(b.X + x * k, b.Y + y * k);
-            var br = new SolidColorBrush(sun);
-            var pen = new Pen(br, Math.Max(1.4, 1.9 * k), null, PenLineCap.Round);
-            var cp = new Pen(new SolidColorBrush(cut), Math.Max(1.3, 1.8 * k), null, PenLineCap.Round, PenLineJoin.Round);
-            // top half of a circle (GDI FillPie 180..360)
+            Func<double, double, Pen> pen = (w, a) => new Pen(new SolidColorBrush(Color.FromArgb((byte)(sun.A * a), sun.R, sun.G, sun.B)), Math.Max(1.1, w * k), null, PenLineCap.Round);
             var half = new StreamGeometry();
             using (var c = half.Open())
             {
-                c.BeginFigure(P(3.5, 19), true);
-                c.ArcTo(P(20.5, 19), new Size(8.5 * k, 8.5 * k), 0, false, SweepDirection.Clockwise);
+                c.BeginFigure(P(17, 58), true);
+                c.ArcTo(P(79, 58), new Size(31 * k, 31 * k), 0, false, SweepDirection.Clockwise);
                 c.EndFigure(true);
             }
-            g.DrawGeometry(br, null, half);
-            g.DrawLine(pen, P(2, 19), P(22, 19));
-            g.DrawLine(pen, P(12, 8.3), P(12, 5));
-            g.DrawLine(pen, P(4.9, 11.9), P(2.8, 9.6));
-            g.DrawLine(pen, P(19.1, 11.9), P(21.2, 9.6));
-            g.DrawLine(cp, P(12, 12.6), P(12, 17));
-            g.DrawGeometry(null, cp, Poly(new[] { P(9.4, 14.6), P(12, 17.2), P(14.6, 14.6) }, false));
+            g.DrawGeometry(new SolidColorBrush(sun), null, half);
+            foreach (var a in new[] { -90, -60, -120, -30, -150 })
+            {
+                double r = a * Math.PI / 180;
+                g.DrawLine(pen(3.8, 1), P(48 + 36 * Math.Cos(r), 58 + 36 * Math.Sin(r)), P(48 + 45 * Math.Cos(r), 58 + 45 * Math.Sin(r)));
+            }
+            g.DrawLine(pen(4.2, 1), P(10, 58), P(86, 58));
+            g.DrawLine(pen(3.8, 0.6), P(25, 67.5), P(71, 67.5));
+            g.DrawLine(pen(3.8, 0.35), P(36, 76.5), P(60, 76.5));
         }
 
         static Geometry Poly(Point[] pts, bool closed)

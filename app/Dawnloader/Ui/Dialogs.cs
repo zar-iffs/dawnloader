@@ -86,7 +86,7 @@ namespace Dawnloader.Ui
                 var gb = new LinearGradientBrush { StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative) };
                 gb.GradientStops.Add(new GradientStop(k.HeadA.A < 255 ? k.Accent : k.HeadA, 0)); gb.GradientStops.Add(new GradientStop(k.HeadB.A < 255 ? k.AccentDark : k.HeadB, 1));
                 g.DrawRectangle(gb, null, r, 14, 14);
-                Icons.DrawLogo(g, r.Deflate(8), Colors.White, k.AccentDark);
+                Icons.DrawLogo(g, r.Deflate(7), Colors.White);
             }
         }
 
@@ -96,7 +96,7 @@ namespace Dawnloader.Ui
             var top = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Margin = new Thickness(0, 2, 0, 18) };
             top.Children.Add(new Logo { Width = 56, Height = 56 });
             var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 4 };
-            names.Children.Add(new TextBlock { Text = "Dawnloader", FontSize = Ty.Header, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(k.Text) });
+            names.Children.Add(new TextBlock { Text = "dawnloader", FontFamily = Ty.Brand, FontSize = Ty.Header + 2, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(k.Text) });
             names.Children.Add(new TextBlock { Text = "Version " + AppInfo.Version + "  ·  free and open source (MIT)", FontSize = Ty.Small, Foreground = new SolidColorBrush(k.Muted) });
             top.Children.Add(names);
             Body.Children.Add(top);
