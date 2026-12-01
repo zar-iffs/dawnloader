@@ -43,7 +43,7 @@ namespace Dawnloader
 
         public MainWindow()
         {
-            Title = "Dawnloader"; Width = W; Height = H; MinWidth = 860; MinHeight = 680;
+            Title = "Dawnloader"; Width = W; Height = H; MinWidth = 920; MinHeight = 780;
             settings = Settings.Load();
             if (!string.IsNullOrEmpty(settings.Skin)) Skins.Set(settings.Skin);
             Build();
@@ -220,13 +220,13 @@ namespace Dawnloader
             lblClipItem = Hint(); clipBox.Put(lblClipItem, cp, 38, cw - 2 * cp, 20, Anchor.TopLR);
             clipBar = clipBox.Put(new ClipBar(), cp - 6, 62, cw - 2 * cp + 12, 44, Anchor.TopLR);
             clipBar.Changed += fin => ClipDragged(fin);
-            tClipS = Box(); tClipS.Width = 80; tClipE = Box(); tClipE.Width = 80;
+            tClipS = Box(); tClipS.Width = 68; tClipE = Box(); tClipE.Width = 68;
             // the Text property (not TextChanged, which Avalonia raises later) so typed times are used at once
             // and the window's own updates (clipSync) are not taken for typing
             tClipS.PropertyChanged += (s, e) => { if (e.Property == TextBox.TextProperty) ClipTyped(); };
             tClipE.PropertyChanged += (s, e) => { if (e.Property == TextBox.TextProperty) ClipTyped(); };
             ckExact = Check("Exact");
-            Row(clipBox, cp, 108, 32, L("Start", Ty.Body, false, k => k.Muted), tClipS, 10, L("End", Ty.Body, false, k => k.Muted), tClipE, 12, ckExact);
+            Row(clipBox, cp, 108, 32, L("Start", Ty.Body, false, k => k.Muted), tClipS, 4, L("End", Ty.Body, false, k => k.Muted), tClipE, 4, ckExact);
             ToolTip.SetTip(ckExact, "On: cuts exactly at your times. The clip is re-encoded, which takes longer.\n" +
                 "Off (default): instant and keeps the original quality, but the start can be\na second or two early (it snaps to the nearest keyframe).");
             lblClipRes = L("", Ty.Body, true, k => clipResColor(k)); lblClipRes.TextTrimming = TextTrimming.CharacterEllipsis;
