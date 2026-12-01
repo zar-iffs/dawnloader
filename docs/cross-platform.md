@@ -34,7 +34,10 @@ No Mac or Linux test machine: Linux is tested in the sandbox, Mac only via the C
    Text everywhere uses one explicit font (`Ty.Family`, Inter); the window shrinks to fit short screens (`MainWindow.FitToScreen`);
    sign-in buttons show the real browser logos (`Assets/Browsers`, MIT licence file beside them).
 4. [open] Release: GitHub Releases with the four downloads; the old .ps1 updater points Windows users to the new app.
-5. Then new features: shut down when done, plain file links, chapter split for music/podcasts, watch a channel.
+5. [done] New features: "Shut down when finished" (checkbox in step 3; 60-second countdown with Cancel; skipped when any link failed, was
+   cancelled or is still waiting; never remembered) and "Split into chapters" for audio (one file per chapter in a folder named after the video,
+   the full-length file is removed once the chapter files exist; videos without chapters stay one file).
+   Dropped by the owner: watch a channel (too messy). Not started: plain file links.
 
 ## Per-system notes
 - Tools installer: Windows downloads .exe/.zip as today. Mac/Linux: yt-dlp (`yt-dlp_macos`, `yt-dlp_linux`) and

@@ -268,6 +268,24 @@ namespace Dawnloader.Ui
     }
 
     // a question with Yes / No; Result is true for Yes
+    // "Shutting down in 60 seconds" with Cancel
+    public class ShutdownWindow : DialogBase
+    {
+        readonly TextBlock line;
+        public ShutdownWindow(int seconds, Action cancel, Action now) : base("Dawnloader - shutting down", 440)
+        {
+            var k = Skins.Cur;
+            Para("All downloads finished.", Ty.CardTitle, true, k.Text, 6);
+            line = Para("", Ty.Body, false, k.Text, 14); SetSeconds(seconds);
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right };
+            var b1 = new FlatButton("Cancel", "", 0) { Width = 120, Height = 38 }; var b2 = new FlatButton("Shut down now", "", 1) { Width = 150, Height = 38 };
+            b1.Click += () => cancel(); b2.Click += () => now();
+            row.Children.Add(b2); row.Children.Add(b1);
+            Body.Children.Add(row);
+        }
+        public void SetSeconds(int s) { line.Text = "This computer shuts down in " + s + (s == 1 ? " second." : " seconds.") + " Click Cancel to stop it."; }
+    }
+
     public class AskWindow : DialogBase
     {
         public bool Result;

@@ -75,6 +75,47 @@ namespace Dawnloader
             catch { }
         }
         public IReadOnlyList<ChoiceRow.Choice> SignInChoices { get { return cbCookies.Items; } }
+        public bool SplitChapters { get { return ckChapters.IsChecked == true; } set { ckChapters.IsChecked = value; } }
+        public bool SplitChaptersVisible { get { return ckChapters.IsVisible; } }
+        public bool SubsVisible { get { return ckSubs.IsVisible; } }
+
+        // ---------------- shut down when finished: a 60-second countdown the person can cancel
+        public bool ShutdownWhenDone { get { return ckShutdown.IsChecked == true; } set { ckShutdown.IsChecked = value; } }
+        public bool ShutdownCountdownOpen { get { return shutdownWin != null; } }
+        ShutdownWindow shutdownWin; DispatcherTimer shutdownTimer; int shutdownLeft;
+        const int ShutdownSeconds = 60;
+
+        void OnFinished(int ok, int failed, int waiting, bool cancelled)
+        {
+            if (closed || !ShutdownWhenDone || shutdownWin != null) return;
+            if (cancelled) { SetStatus("Cancelled - not shutting down.", "warn"); return; }
+            if (failed > 0) { SetStatus("Not shutting down - " + failed + " failed. Click Details for the reason.", "bad"); return; }
+            if (waiting > 0) { SetStatus("Not shutting down - there are links still waiting. Press Download.", "warn"); return; }
+            if (ok == 0) return;
+            shutdownLeft = ShutdownSeconds;
+            shutdownWin = new ShutdownWindow(shutdownLeft, () => { ShutdownWhenDone = false; CancelShutdown(); }, () => { shutdownLeft = 1; ShutdownTick(); });
+            var sw = shutdownWin; sw.Closed += (s, e) => { if (shutdownWin == sw) { ShutdownWhenDone = false; CancelShutdown(); } };   // closed with the X: that is Cancel
+            shutdownWin.Show(this);
+            if (shutdownTimer == null) { shutdownTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; shutdownTimer.Tick += (s, e) => ShutdownTick(); }
+            shutdownTimer.Start();
+        }
+
+        public void ShutdownTick()
+        {
+            if (shutdownWin == null || closed) return;
+            if (--shutdownLeft > 0) { shutdownWin.SetSeconds(shutdownLeft); return; }
+            EndCountdown();
+            Platform.ShutDown();
+        }
+
+        public void CancelShutdown() { EndCountdown(); SetStatus("Shutdown cancelled.", ""); }
+
+        void EndCountdown()
+        {
+            if (shutdownTimer != null) shutdownTimer.Stop();
+            var w = shutdownWin; shutdownWin = null;
+            if (w != null) w.Close();
+        }
         string relaunchPath;
         // About > Restart now: swap the program now, and only close if that worked (otherwise the app stays open on the current version)
         public bool RestartToUpdate()

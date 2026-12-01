@@ -73,7 +73,8 @@ namespace Dawnloader
                 if (Engine.YtDlp == null || Engine.Ffmpeg == null) Dispatcher.UIThread.Post(() => AskInstall("This app needs a few free helper tools before it can download."));
             };
             Activated += (s, e) => WakeClipWatch();
-            Closed += (s, e) => { closed = true; if (clipTimer != null) clipTimer.Stop(); if (logWindow != null) logWindow.Close(); };
+            Engine.Finished += OnFinished;
+            Closed += (s, e) => { closed = true; EndCountdown(); if (clipTimer != null) clipTimer.Stop(); if (logWindow != null) logWindow.Close(); };
             Closing += (s, e) =>
             {
                 SaveSettings();
@@ -97,7 +98,7 @@ namespace Dawnloader
             cbAFmt.SelectedIndex = s.AFmt; cbABr.SelectedIndex = Math.Min(3, s.ABr);
             cookiesFilePath = s.CookieFile ?? "";
             cbCookies.SelectedIndex = s.Cookies;
-            ckSubs.IsChecked = s.Subs; ckThumb.IsChecked = s.Thumb; ckCatch.IsChecked = s.Catch;
+            ckSubs.IsChecked = s.Subs; ckChapters.IsChecked = s.SplitChapters; ckThumb.IsChecked = s.Thumb; ckCatch.IsChecked = s.Catch;
             ckExact.IsChecked = false;      // Exact is never remembered: it starts off every run
         }
 
@@ -108,7 +109,7 @@ namespace Dawnloader
             s.Quality = Math.Max(0, cbQuality.SelectedIndex); s.Container = Math.Max(0, cbContainer.SelectedIndex);
             s.AFmt = Math.Max(0, cbAFmt.SelectedIndex); s.ABr = Math.Max(0, cbABr.SelectedIndex);
             s.Cookies = cbCookies.SelectedIndex; s.CookieFile = cookiesFilePath;
-            s.Subs = ckSubs.IsChecked == true; s.Thumb = ckThumb.IsChecked == true; s.Catch = ckCatch.IsChecked == true;
+            s.Subs = ckSubs.IsChecked == true; s.SplitChapters = ckChapters.IsChecked == true; s.Thumb = ckThumb.IsChecked == true; s.Catch = ckCatch.IsChecked == true;
             if (skinChosen) s.Skin = Skins.Cur.Name;
             s.Save();
         }
@@ -121,7 +122,7 @@ namespace Dawnloader
             o.Container = new[] { "mp4", "mkv", "webm" }[Math.Max(0, cbContainer.SelectedIndex)];
             o.AFmt = AFmt;
             o.ABr = new[] { "0", "320K", "192K", "128K" }[Math.Max(0, cbABr.SelectedIndex)];
-            o.Subs = ckSubs.IsChecked == true; o.Thumb = ckThumb.IsChecked == true; o.ClipExact = ckExact.IsChecked == true;
+            o.Subs = ckSubs.IsChecked == true; o.SplitChapters = ckChapters.IsChecked == true; o.Thumb = ckThumb.IsChecked == true; o.ClipExact = ckExact.IsChecked == true;
             int ci = cbCookies.SelectedIndex; o.Cookies = ci >= 0 && ci < CookieNames.Length ? CookieNames[ci] : "";
             o.CookieFile = cookiesFilePath;
             return o;
@@ -152,7 +153,7 @@ namespace Dawnloader
             btnDownload.IsVisible = !b; btnCancel.IsVisible = b; btnUpdate.IsEnabled = !b;
             txtLinks.IsReadOnly = b; btnClear.IsEnabled = !b;   // Paste stays on: links can be added (not removed) while downloading
             tVideo.IsEnabled = !b; tAudio.IsEnabled = !b;
-            foreach (Control c in new Control[] { cbQuality, cbContainer, cbAFmt, cbABr, ckSubs, ckThumb, cbCookies, txtOut, btnBrowse }) c.IsEnabled = !b;
+            foreach (Control c in new Control[] { cbQuality, cbContainer, cbAFmt, cbABr, ckSubs, ckChapters, ckThumb, cbCookies, txtOut, btnBrowse }) c.IsEnabled = !b;
             if (!b) ApplyMode();
             SyncClip();
             foreach (var r in list.All) r.InvalidateVisual();

@@ -26,7 +26,7 @@ namespace Dawnloader
         Bar bar; TextBlock lblStatus, lblSummary;
         Card cLinks, cOpts, cQueue;
         TextBox txtLinks, txtOut, tClipS, tClipE;
-        CheckBox ckCatch, ckSubs, ckThumb, ckExact;
+        CheckBox ckCatch, ckSubs, ckThumb, ckExact, ckChapters, ckShutdown;
         Tile tVideo, tAudio;
         ComboBox cbQuality, cbContainer, cbAFmt, cbABr;
         TextBlock lblVideoHint, lblAudioHint, lblClipItem, lblClipRes, lblClipHelp;
@@ -193,8 +193,11 @@ namespace Dawnloader
             lblAudioHint = Hint(); AudioRow.Put(lblAudioHint, 2, rh, LW - 2, hh, Anchor.TopLR);
             double my = oy + rh + hh + 2;
             var pMore = cOpts.Put(new AnchorCanvas { DesignWidth = LW, DesignHeight = 28 }, M, my, LW, 28);
+            ckChapters = Check("Split into chapters");   // audio mode: takes the place of the subtitle box
             ckSubs = Check("English subtitles"); ckThumb = Check("Cover art + title tags"); ckThumb.IsChecked = true;
-            Row(pMore, 0, 0, 28, ckSubs, 14, ckThumb);
+            ToolTip.SetTip(ckChapters, "For podcasts and long mixes that have chapters: saves one file per chapter in a folder named after the video,\ninstead of one long file. A video without chapters is saved as one file as usual.");
+            double thumbX = Math.Max(Math.Ceiling(Pref(ckSubs).Width), Math.Ceiling(Pref(ckChapters).Width)) + 22;
+            Row(pMore, 0, 0, 28, ckSubs); Row(pMore, 0, 0, 28, ckChapters); Row(pMore, thumbX, 0, 28, ckThumb);
             double sy = my + 28 + 4;
             var pSign = cOpts.Put(new AnchorCanvas { DesignWidth = LW, DesignHeight = 34 }, M, sy, LW, 34);
             cookieInfo = new IconView { Icon = "info", Width = 22, Height = 22, Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Help) };
@@ -240,6 +243,11 @@ namespace Dawnloader
             cQueue = root.Put(new Card("3", "Check and download") { DesignWidth = CW, DesignHeight = qh }, M, y, CW, qh, Anchor.All);
             lblSummary = L("", Ty.Body, true, k => k.Text); lblSummary.TextAlignment = TextAlignment.Right;
             cQueue.Put(lblSummary, CW - M - 500, 14, 500, 24, Anchor.TopRight);
+            ckShutdown = new CheckBox { Content = "Shut down when finished", FontFamily = Ty.Family, FontSize = Ty.Body, MinHeight = 24, Padding = new Thickness(6, 0, 0, 0) };
+            recolor.Add(() => ckShutdown.Foreground = new SolidColorBrush(Skins.Cur.Text));
+            ToolTip.SetTip(ckShutdown, "When every download has finished without problems, Dawnloader counts down 60 seconds (you can cancel)\nand then shuts the computer down. Not remembered: it starts off every time.");
+            var shs = Pref(ckShutdown);
+            cQueue.Put(ckShutdown, 262, 14 + (24 - shs.Height) / 2, Math.Ceiling(shs.Width), shs.Height);
             const double sh = 36;
             btnOpen = Btn("Open", "open", 1); btnBrowse = Btn("Change...", "folder", 1);
             double ow = btnOpen.PreferredWidth(sh), brw = btnBrowse.PreferredWidth(sh), oyy = qh - M - sh;
@@ -344,7 +352,8 @@ namespace Dawnloader
         {
             bool v = tVideo.IsChecked;
             VideoRow.IsVisible = v; AudioRow.IsVisible = !v;
-            ckSubs.IsEnabled = v && !busy; ckThumb.IsEnabled = !busy;
+            ckSubs.IsVisible = v; ckChapters.IsVisible = !v;
+            ckSubs.IsEnabled = v && !busy; ckChapters.IsEnabled = !v && !busy; ckThumb.IsEnabled = !busy;
             string f = AFmt;
             cbABr.IsEnabled = !busy && (f == "mp3" || f == "m4a" || f == "opus");
             string hint;

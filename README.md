@@ -27,6 +27,7 @@ On first run the app offers to download yt-dlp, ffmpeg, deno and aria2 (~185 MB,
 ## New cross-platform app (Windows, Mac, Linux) - preview
 A single self-contained app (no PowerShell, nothing to install) is in `app/`; builds are produced by GitHub Actions
 (Actions > Build cross-platform app > artifacts). It updates itself on Windows and Linux; on Mac download new versions yourself.
+New there: **Split into chapters** for audio (podcasts and long mixes become one file per chapter) and **Shut down when finished**.
 The Mac build is unsigned: unzip, then right-click `Dawnloader.app` > Open once (or run `xattr -dr com.apple.quarantine Dawnloader.app`).
 
 ## Privacy

@@ -160,6 +160,23 @@ namespace Dawnloader.Core
         }
 
         // a file:// link with every byte that isn't plain escaped (Uri.EscapeUriString leaves # and ? alone, which then end the path)
+        public static Action ShutdownHook;   // tests replace the real shutdown
+        // how each system powers off. (Windows closes programs the normal way, so one with unsaved work still gets to ask; Mac asks once for permission to control System Events.)
+        public static bool ShutdownCommand(OS os, out string exe, out string[] args)
+        {
+            switch (os)
+            {
+                case OS.Windows: exe = "shutdown"; args = new[] { "/s", "/t", "0" }; return true;
+                case OS.Mac: exe = "osascript"; args = new[] { "-e", "tell application \"System Events\" to shut down" }; return true;
+                default: exe = "systemctl"; args = new[] { "poweroff" }; return true;
+            }
+        }
+        public static void ShutDown()
+        {
+            if (ShutdownHook != null) { ShutdownHook(); return; }
+            string exe; string[] args; ShutdownCommand(Current, out exe, out args);
+            if (!Start(exe, args) && Current == OS.Linux) Start("shutdown", new[] { "-h", "now" });
+        }
         public static string FileUri(string path)
         {
             var sb = new System.Text.StringBuilder("file://");

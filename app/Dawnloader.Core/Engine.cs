@@ -291,7 +291,7 @@ namespace Dawnloader.Core
                     x.Size = Num(f, "filesize"); if (x.Size <= 0) x.Size = Num(f, "filesize_approx");
                     list.Add(x);
                 }
-                it.Formats = list; it.Duration = Num(md, "duration");
+                it.Formats = list; it.Duration = Num(md, "duration"); { var ch = md.ContainsKey("chapters") ? md["chapters"] as object[] : null; it.Chapters = ch == null ? 0 : ch.Length; }
                 if (fetchStage == 2)
                 {
                     it.Id = Str(md, "id", ""); it.Title = Str(md, "title", it.Url); it.Channel = Str(md, "channel", Str(md, "uploader", ""));
@@ -386,6 +386,7 @@ namespace Dawnloader.Core
                 extra += " · clip " + Clock(it.ClipStart) + "-" + Clock(it.ClipEnd);
             }
             else if (!it.IsPlaylist) it.LenText = Fmtx.Dur(it.Duration);
+            if (!o.Video && o.SplitChapters && !it.IsPlaylist && !it.HasClip) extra += it.Chapters > 0 ? " · " + it.Chapters + " chapters" : " · no chapters, one file";
             if (it.IsPlaylist && it.Count > 0 && it.PlHave > 0 && !it.ForceAgain)
             {
                 int fresh = Math.Max(0, it.Count - it.PlHave);
@@ -428,9 +429,11 @@ namespace Dawnloader.Core
         // ---------------- downloading
         List<Item> queue; int dlIndex, attempt, plIdx, plCount, plSkipped;
         bool cancelAll, saw403, sawBot, ariaRun; string lastErr, lastDest; int lastRowTick;
+        readonly List<string> chapterFiles = new List<string>(); readonly HashSet<string> splitFulls = new HashSet<string>();   // chapter files made for this link, and the whole files they replace
 
         public bool InRun(Item it) { return Busy && (queue == null || queue.Contains(it)); }
 
+        public event Action<int, int, int, bool> Finished;   // ok, failed, left waiting, cancelled
         void SetBusy(bool b) { Busy = b; if (BusyChanged != null) BusyChanged(b); }
 
         public void StartDownloads(List<Item> only = null)
@@ -473,7 +476,7 @@ namespace Dawnloader.Core
                 dlIndex++; NextDownload(); return;
             }
             if (it.Kind == "drive") { StartDrive(it); return; }
-            saw403 = false; sawBot = false; lastErr = null; plIdx = 0; plCount = 0; lastDest = null; plSkipped = 0;
+            saw403 = false; sawBot = false; lastErr = null; plIdx = 0; plCount = 0; lastDest = null; plSkipped = 0; chapterFiles.Clear(); splitFulls.Clear();
             SetItemStatus(it, attempt > 0 ? "Retrying (" + attempt + "/" + Fallbacks.Length + ")..." : "Starting...", "run");
             var args = BuildArgs(it, Options(), extractorArgs);
             var sb = new StringBuilder(); foreach (var x in args) sb.Append(Runner.Quote(x)).Append(' ');
@@ -526,6 +529,11 @@ namespace Dawnloader.Core
                 if (o.AFmt != "best") { a.Add("--audio-format"); a.Add(o.AFmt); }
                 if (o.AFmt == "mp3" || o.AFmt == "m4a" || o.AFmt == "opus") { a.Add("--audio-quality"); a.Add(o.ABr); }
                 if (o.AFmt == "wav") thumbOk = false;
+                if (o.SplitChapters && clipTag == "")   // podcasts and long mixes: one file per chapter, in a folder named after the video
+                {
+                    a.Add("--split-chapters"); a.Add("-o");
+                    a.Add((it.IsPlaylist ? "chapter:%(playlist_title|Single videos).80B/" : "chapter:") + "%(title).90B/%(section_number)02d - %(section_title).80B.%(ext)s");
+                }
             }
             if (thumbOk) a.Add("--embed-thumbnail");
             if (o.Thumb) a.Add("--embed-metadata");
@@ -580,6 +588,13 @@ namespace Dawnloader.Core
             dm = Regex.Match(line, @"^\[Merger\] Merging formats into ""(.+)""$"); if (dm.Success) lastDest = dm.Groups[1].Value;
             dm = Regex.Match(line, @"^\[download\] (.+) has already been downloaded$"); if (dm.Success) lastDest = dm.Groups[1].Value;
             if (Regex.IsMatch(line, @"^\[download\] .+ has already been recorded in the archive")) plSkipped++;
+            var cm = Regex.Match(line, @"^\[SplitChapters\] Chapter \d+; Destination: (.+)$");
+            if (cm.Success)
+            {
+                string cf = cm.Groups[1].Value.Trim(); chapterFiles.Add(Path.IsPathRooted(cf) ? cf : Path.Combine(OutDir, cf));
+                if (lastDest != null) splitFulls.Add(Path.IsPathRooted(lastDest) ? lastDest : Path.Combine(OutDir, lastDest));
+            }
+            if (line.StartsWith("[SplitChapters]") && !cm.Success) SetItemStatus(it, "Splitting into chapters...", "run");
             if (line.StartsWith("[Merger]")) SetItemStatus(it, "Joining video + audio...", "run");
             else if (line.StartsWith("[ExtractAudio]")) SetItemStatus(it, "Converting to " + Options().AFmt.ToUpperInvariant() + "...", "run");
             else if (line.StartsWith("[EmbedThumbnail]") || line.StartsWith("[Metadata]")) SetItemStatus(it, "Adding cover + tags...", "run");
@@ -630,8 +645,18 @@ namespace Dawnloader.Core
             {
                 it.Done = true;
                 string full = lastDest == null ? null : (Path.IsPathRooted(lastDest) ? lastDest : Path.Combine(OutDir, lastDest));
+                int chapters = 0;
+                if (chapterFiles.Count > 0)   // the chapter files are the result: the whole-length file they were cut from goes
+                {
+                    foreach (var f in chapterFiles) if (File.Exists(f)) chapters++;
+                    if (chapters > 0)
+                    {
+                        foreach (var f in splitFulls) try { if (File.Exists(f)) File.Delete(f); } catch (Exception ex) { L("Could not remove " + f + ": " + ex.Message); }
+                        full = chapterFiles.Find(File.Exists);
+                    }
+                }
                 if (full != null && File.Exists(full)) { it.DonePath = full; if (it.ArchiveKey != "" && !it.HasClip) AddHistory(it.ArchiveKey, full); }
-                string msg = "✓ Done";
+                string msg = "✓ Done" + (chapters > 0 ? " · " + chapters + (chapters == 1 ? " chapter" : " chapters") : "");
                 if (it.NoSubs && o.Subs)
                 {
                     msg += " · no subtitles (site limit)";
@@ -701,6 +726,8 @@ namespace Dawnloader.Core
                 Say(msg, failed > 0 ? "bad" : "ok");
             }
             FetchNext();
+            int wt = 0; foreach (var x in Items) if (!queue.Contains(x) && !((x.Status ?? "").StartsWith("Skipped") || x.Error == "adult")) wt++;
+            if (Finished != null) Finished(ok, failed, wt, cancelAll);
         }
 
         public void Cancel()

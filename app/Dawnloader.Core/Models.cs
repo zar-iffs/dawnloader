@@ -48,6 +48,7 @@ namespace Dawnloader.Core
         public string Action = "";        // fix-it button shown in the Status column
         public string DonePath, ArchiveKey = "";
         public bool Archived, ForceAgain;
+        public int Chapters;              // chapters the video has (for "split into chapters")
         public int PlHave;                // playlist videos already downloaded before
         public List<string> PlKeys;
         public bool HasClip { get { return ClipStart >= 0 && ClipEnd > ClipStart; } }
@@ -56,7 +57,7 @@ namespace Dawnloader.Core
     public class Opts
     {
         public bool Video = true; public int Height; public string Container = "mp4";
-        public string AFmt = "mp3"; public string ABr = "0"; public bool Playlist, Subs, Thumb = true, H264First, ClipExact; public string Cookies = ""; public string CookieFile = "";
+        public string AFmt = "mp3"; public string ABr = "0"; public bool Playlist, Subs, Thumb = true, H264First, ClipExact, SplitChapters; public string Cookies = ""; public string CookieFile = "";
     }
 
     // ------------------------------------------------------------------ format choice + size estimate (mirrors the yt-dlp -S rules used for download)

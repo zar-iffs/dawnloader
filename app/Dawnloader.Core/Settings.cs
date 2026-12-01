@@ -11,7 +11,7 @@ namespace Dawnloader.Core
         public bool Audio;
         public int Quality = 3, Container, AFmt, ABr, Cookies;      // positions in the drop-down lists
         public string CookieFile = "";
-        public bool Subs, Thumb = true, Catch, AutoUpdate = true;
+        public bool Subs, Thumb = true, Catch, AutoUpdate = true, SplitChapters;
         public string Skin = "";
         // "Exact" clip cutting is deliberately NOT stored: it starts off every run
 
@@ -22,7 +22,7 @@ namespace Dawnloader.Core
             yield return Path.Combine(Platform.DataDir, "settings.txt");                 // the name the early previews used
             yield return Path.Combine(AppContext.BaseDirectory, "dawnloader-settings.txt");   // classic, when unpacked in the same folder
         }
-        static readonly HashSet<string> Known = new HashSet<string> { "OutDir", "Mode", "Quality", "Container", "AFmt", "ABr", "Cookies", "CookieFile", "Subs", "Thumb", "Catch", "Skin", "AutoUpdate" };
+        static readonly HashSet<string> Known = new HashSet<string> { "OutDir", "Mode", "Quality", "Container", "AFmt", "ABr", "Cookies", "CookieFile", "Subs", "Thumb", "Catch", "Skin", "AutoUpdate", "Chapters" };
         Dictionary<string, string> other = new Dictionary<string, string>();   // keys another version wrote: kept when we save
 
         public static Settings Load(string path = null)
@@ -43,6 +43,7 @@ namespace Dawnloader.Core
             s.Catch = d.TryGetValue("Catch", out v) && v == "1";
             if (d.TryGetValue("Skin", out v)) s.Skin = v;
             if (d.TryGetValue("AutoUpdate", out v)) s.AutoUpdate = v != "0";
+            s.SplitChapters = d.TryGetValue("Chapters", out v) && v == "1";
             return s;
         }
 
@@ -59,7 +60,7 @@ namespace Dawnloader.Core
                 string p = path ?? FilePath; Directory.CreateDirectory(Path.GetDirectoryName(p));
                 var lines = new List<string> {
                     "OutDir=" + OutDir, "Mode=" + (Audio ? "Audio" : "Video"), "Quality=" + Quality, "Container=" + Container, "AFmt=" + AFmt, "ABr=" + ABr,
-                    "Cookies=" + Cookies, "CookieFile=" + CookieFile, "Subs=" + (Subs ? 1 : 0), "Thumb=" + (Thumb ? 1 : 0), "Catch=" + (Catch ? 1 : 0), "Skin=" + Skin, "AutoUpdate=" + (AutoUpdate ? 1 : 0) };
+                    "Cookies=" + Cookies, "CookieFile=" + CookieFile, "Subs=" + (Subs ? 1 : 0), "Thumb=" + (Thumb ? 1 : 0), "Catch=" + (Catch ? 1 : 0), "Skin=" + Skin, "AutoUpdate=" + (AutoUpdate ? 1 : 0), "Chapters=" + (SplitChapters ? 1 : 0) };
                 foreach (var kv in other) lines.Add(kv.Key + "=" + kv.Value);
                 string tmp = p + "." + Environment.ProcessId + ".tmp";   // write beside it, then swap in: a crash never leaves half a file
                 try { File.WriteAllLines(tmp, lines); File.Move(tmp, p, true); }
@@ -76,7 +77,7 @@ namespace Dawnloader.Core
             o.Container = new[] { "mp4", "mkv", "webm" }[Math.Max(0, Math.Min(2, Container))];
             o.AFmt = new[] { "mp3", "m4a", "opus", "flac", "wav", "best" }[Math.Max(0, Math.Min(5, AFmt))];
             o.ABr = new[] { "0", "320K", "192K", "128K" }[Math.Max(0, Math.Min(3, ABr))];
-            o.Subs = Subs; o.Thumb = Thumb;
+            o.Subs = Subs; o.Thumb = Thumb; o.SplitChapters = SplitChapters;
             o.Cookies = new[] { "", "firefox", "edge", "chrome", "brave", "file" }[Math.Max(0, Math.Min(5, Cookies))];
             o.CookieFile = CookieFile;
             return o;
