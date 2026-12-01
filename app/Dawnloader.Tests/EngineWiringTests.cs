@@ -61,7 +61,7 @@ namespace Dawnloader.Tests
         public void SettingsAreLoadedAndSaved()
         {
             string data = Fake.Setup(Fake.NewDir("notools"));
-            string f = Path.Combine(data, "Dawnloader", "settings.txt");
+            string f = Path.Combine(data, "Dawnloader", "dawnloader-settings.txt");
             Directory.CreateDirectory(Path.GetDirectoryName(f));
             File.WriteAllLines(f, new[] { "OutDir=/tmp/dawn-out-x", "Mode=Audio", "AFmt=3", "Skin=Forest" });
             var w = new MainWindow(); w.Show();

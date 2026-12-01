@@ -71,6 +71,7 @@ namespace Dawnloader
                 StartAutoUpdate();
                 if (Engine.YtDlp == null || Engine.Ffmpeg == null) Dispatcher.UIThread.Post(() => AskInstall("This app needs a few free helper tools before it can download."));
             };
+            Activated += (s, e) => WakeClipWatch();
             Closed += (s, e) => { closed = true; if (clipTimer != null) clipTimer.Stop(); if (logWindow != null) logWindow.Close(); };
             Closing += (s, e) =>
             {
@@ -78,7 +79,8 @@ namespace Dawnloader
                 Engine.Shutdown();
                 try { foreach (var f in Directory.GetFiles(Platform.PrivateTempDir(), "ytd-cookies-*.txt")) File.Delete(f); } catch { }   // temporary sign-in copies
                 string self;   // a downloaded new version replaces this program now (the next start runs it)
-                if (SelfUpdate.CanReplace(out self) && SelfUpdate.Apply(self) && restartAfterClose) SelfUpdate.Relaunch(self);
+                if (settings.AutoUpdate && SelfUpdate.CanReplace(out self)) SelfUpdate.Apply(self);   // only while automatic updates are on
+                if (relaunchPath != null) SelfUpdate.Relaunch(relaunchPath);
             };
         }
 
@@ -208,6 +210,18 @@ namespace Dawnloader
         {
             try { Directory.CreateDirectory(txtOut.Text.Trim()); Platform.OpenUrl(txtOut.Text.Trim()); }
             catch (Exception ex) { SetStatus("Can't open folder: " + ex.Message, "warn"); }
+        }
+
+        public void PasteText(string t)
+        {
+            string cur = (txtLinks.Text ?? "").TrimEnd();
+            var urls = Engine.UrlsIn(t); int room = Math.Max(0, MaxPasteLinks - Engine.UrlsIn(cur).Count);
+            bool cut = urls.Count > room;
+            string add = cut ? string.Join("\n", urls.GetRange(0, room)) : t.Trim();
+            txtLinks.Text = (cur.Length > 0 && add.Length > 0 ? cur + "\n" : cur.Length > 0 ? cur : "") + add + (add.Length > 0 ? "\n" : "");
+            txtLinks.CaretIndex = txtLinks.Text.Length;
+            FlushLinks();
+            if (cut) SetStatus("That was a lot of links: only the first " + room.ToString("N0") + " of " + urls.Count.ToString("N0") + " were added (" + MaxPasteLinks.ToString("N0") + " is the most at once).", "warn");
         }
 
         async void PasteLinks()

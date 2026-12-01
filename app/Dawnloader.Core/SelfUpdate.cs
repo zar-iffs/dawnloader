@@ -127,6 +127,44 @@ namespace Dawnloader.Core
             }
         }
 
+        // which release the waiting "<exe>.new" is and which one was last installed, remembered across starts.
+        // (The build's own version number can lag behind its release tag; without this the same release would be downloaded again at every start.)
+        static string StatePath { get { return Path.Combine(Platform.DataDir, "update-state.txt"); } }
+        static string StateGet(string key)
+        {
+            try { foreach (var l in File.ReadAllLines(StatePath)) if (l.StartsWith(key + "=")) return l.Substring(key.Length + 1).Trim(); } catch { }
+            return null;
+        }
+        static void StateSet(string key, string val)
+        {
+            try
+            {
+                var keep = new List<string>();
+                try { foreach (var l in File.ReadAllLines(StatePath)) if (!l.StartsWith(key + "=")) keep.Add(l); } catch { }
+                if (!string.IsNullOrEmpty(val)) keep.Add(key + "=" + val);
+                Directory.CreateDirectory(Platform.DataDir); File.WriteAllLines(StatePath, keep);
+            }
+            catch { }
+        }
+        public static void RecordStaged(string tag) { StateSet("staged", (tag ?? "").TrimStart('v', 'V')); }
+        public static string StagedVersion() { return StateGet("staged"); }
+        public static string InstalledVersion() { return StateGet("installed"); }
+
+        // download a release's program, unless that very release is already waiting next to the running one
+        public static async Task StageOrReuse(string url, string tag, string exe, Action<double> progress)
+        {
+            tag = (tag ?? "").TrimStart('v', 'V');
+            if (Staged(exe) && StagedVersion() == tag) return;
+            await StageShared(url, AssetSuffix(), exe, progress);
+            RecordStaged(tag);
+        }
+
+        // forget a downloaded update (the person switched automatic updates off)
+        public static void Discard(string exe)
+        {
+            try { if (File.Exists(exe + ".new")) File.Delete(exe + ".new"); } catch { }
+            StateSet("staged", null); PendingVersion = null;
+        }
         public static bool Staged(string exe) { return File.Exists(exe + ".new"); }
 
         // swaps in the staged program: the running file becomes "<exe>.old" (removed by Cleanup on the next start)
@@ -140,6 +178,7 @@ namespace Dawnloader.Core
                 if (File.Exists(old)) File.Delete(old);
                 File.Move(exe, old); moved = true;
                 File.Move(neu, exe);
+                string tag = StagedVersion(); if (tag != null) { StateSet("installed", tag); StateSet("staged", null); }
                 return true;
             }
             catch

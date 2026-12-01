@@ -49,7 +49,7 @@ namespace Dawnloader.Tests
             var w = new MainWindow(); w.Show();
             w.ChangeSkin("Midnight");
             Assert.Equal("Midnight", Skins.Cur.Name);
-            Assert.Contains("Skin=Midnight", File.ReadAllLines(Path.Combine(data, "Dawnloader", "settings.txt")));
+            Assert.Contains("Skin=Midnight", File.ReadAllLines(Path.Combine(data, "Dawnloader", "dawnloader-settings.txt")));
             w.Close(); Skins.Set("Crimson");
         }
 

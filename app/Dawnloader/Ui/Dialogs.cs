@@ -148,7 +148,7 @@ namespace Dawnloader.Ui
                     try
                     {
                         say("Downloading version " + r.Latest + "...", k.Muted);
-                        await SelfUpdate.StageShared(r.AssetUrl, SelfUpdate.AssetSuffix(), exe, p => Avalonia.Threading.Dispatcher.UIThread.Post(() => say("Downloading version " + r.Latest + "... " + (int)(p * 100) + "%", k.Muted)));
+                        await SelfUpdate.StageOrReuse(r.AssetUrl, r.Latest, exe, p => Avalonia.Threading.Dispatcher.UIThread.Post(() => say("Downloading version " + r.Latest + "... " + (int)(p * 100) + "%", k.Muted)));
                         SelfUpdate.PendingVersion = r.Latest; showReady();
                     }
                     catch { url = r.Url; upd.Text = "Download it"; say("Version " + r.Latest + " is available, but it couldn't be installed automatically. Download it and replace this app.", k.Warn); }

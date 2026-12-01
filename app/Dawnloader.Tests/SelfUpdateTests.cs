@@ -20,7 +20,7 @@ namespace Dawnloader.Tests
     sealed class Web : IDisposable
     {
         readonly HttpListener l = new HttpListener(); public readonly Dictionary<string, byte[]> Files = new Dictionary<string, byte[]>();
-        public string Base;
+        public string Base; public Action<string> OnHit;
         public Web()
         {
             var rnd = new Random(); int port;
@@ -31,7 +31,7 @@ namespace Dawnloader.Tests
                 while (l.IsListening)
                 {
                     HttpListenerContext c; try { c = await l.GetContextAsync(); } catch { return; }
-                    byte[] b; if (Files.TryGetValue(c.Request.Url.AbsolutePath, out b)) { c.Response.OutputStream.Write(b, 0, b.Length); } else c.Response.StatusCode = 404;
+                    if (OnHit != null) OnHit(c.Request.Url.AbsolutePath); byte[] b; if (Files.TryGetValue(c.Request.Url.AbsolutePath, out b)) { c.Response.OutputStream.Write(b, 0, b.Length); } else c.Response.StatusCode = 404;
                     c.Response.Close();
                 }
             });
@@ -182,7 +182,7 @@ namespace Dawnloader.Tests
             using (var w = new Web())
             {
                 string data = Fake.Setup(Fake.NewDir("notools"));
-                Directory.CreateDirectory(Path.Combine(data, "Dawnloader")); File.WriteAllText(Path.Combine(data, "Dawnloader", "settings.txt"), "AutoUpdate=0\n");
+                Directory.CreateDirectory(Path.Combine(data, "Dawnloader")); File.WriteAllText(Path.Combine(data, "Dawnloader", "dawnloader-settings.txt"), "AutoUpdate=0\n");
                 string suffix = SelfUpdate.AssetSuffix();
                 w.Files["/api"] = Encoding.UTF8.GetBytes(Web.Release("2999.1.1", w.Base));
                 w.Files[suffix.EndsWith(".zip") ? "/dl/windows.zip" : "/dl/linux.tar.gz"] = Web.Archive(suffix, Encoding.UTF8.GetBytes("NEW PROGRAM"));

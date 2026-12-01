@@ -814,6 +814,19 @@ namespace Dawnloader.Core
         }
 
         // leftover clip folders (a cancelled clip keeps its download for Retry) are removed after 2 hours
+        // a clip is cut into "<name>.cut-tmp.<ext>" first; if the app was killed mid-cut that file stays. A copy that is really still cutting keeps writing, so only untouched ones go.
+        public static void RemoveCutLeftovers(string dir)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return;
+                var opt = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, MaxRecursionDepth = 4 };
+                foreach (string f in Directory.EnumerateFiles(dir, "*.cut-tmp.*", opt))
+                    try { if (DateTime.UtcNow - File.GetLastWriteTimeUtc(f) > TimeSpan.FromHours(1)) File.Delete(f); } catch { }
+            }
+            catch { }
+        }
+
         public void CleanOldTemp()
         {
             string od = OutDir;
@@ -824,6 +837,7 @@ namespace Dawnloader.Core
                     if (!Directory.Exists(od)) return;
                     foreach (string d in Directory.GetDirectories(od, ".dawnloader-tmp-*"))
                         if (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(d) > TimeSpan.FromHours(2)) DeleteTmp(d);
+                    RemoveCutLeftovers(od);
                 }
                 catch { }
             });

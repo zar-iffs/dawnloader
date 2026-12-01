@@ -146,13 +146,30 @@ namespace Dawnloader.Core
                         Start("open", isFile ? new[] { "-R", path } : new[] { dir }); break;
                     default:
                         // most Linux file managers support this D-Bus call to select a file; otherwise just open the folder
-                        if (!isFile || !Start("dbus-send", new[] { "--session", "--dest=org.freedesktop.FileManager1", "--type=method_call",
-                                "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems", "array:string:file://" + Uri.EscapeUriString(path), "string:" }))
-                            Start("xdg-open", new[] { dir });
+                        // (in the background: asking the file manager can take seconds, and the window must not freeze meanwhile)
+                        System.Threading.Tasks.Task.Run(() =>
+                        {
+                            if (!isFile || !Start("dbus-send", new[] { "--session", "--dest=org.freedesktop.FileManager1", "--type=method_call",
+                                    "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems", "array:string:" + FileUri(path), "string:" }))
+                                Start("xdg-open", new[] { dir });
+                        });
                         break;
                 }
             }
             catch { }
+        }
+
+        // a file:// link with every byte that isn't plain escaped (Uri.EscapeUriString leaves # and ? alone, which then end the path)
+        public static string FileUri(string path)
+        {
+            var sb = new System.Text.StringBuilder("file://");
+            foreach (byte b in System.Text.Encoding.UTF8.GetBytes(path))
+            {
+                char c = (char)b;
+                if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '.' || c == '_' || c == '~' || c == '/') sb.Append(c);
+                else sb.Append('%').Append(b.ToString("X2"));
+            }
+            return sb.ToString();
         }
 
         public static void OpenUrl(string url)

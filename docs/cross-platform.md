@@ -39,7 +39,9 @@ No Mac or Linux test machine: Linux is tested in the sandbox, Mac only via the C
   deno have official binaries; ffmpeg needs a static build; aria2 has no official Mac/Linux binary, so point to brew/apt.
 - Windows-only today and to replace: clipboard listener (use a timer poll), dark title bar, DPI call, explorer /select.
 
-## Known gaps (deferred minors from the final review)
-Restart-now does not relaunch if the swap fails; a staged update still installs after the auto-update switch is turned off;
-a release tag newer than `AppInfo.Version` re-downloads at every start; settings are not shared with classic (different file,
-no migration, non-atomic save); Paste has no size cap; Linux "Show in folder" waits up to 3 s and mishandles `#`/`?`.
+## Known gaps
+- Settings use the classic file name (`dawnloader-settings.txt`), keep keys they do not know and save atomically, but the file lives in the
+  app's own data folder, not next to the classic script. On first start the app picks up the classic file if it sits next to the program.
+  Classic does not know `AutoUpdate`, so it drops that key when it saves.
+- The copied-link catcher still has to read the clipboard on a timer (no change event exists); it slows from 0.7 s to 3 s while nothing changes.
+- Pasting is capped at 2,000 links at once.

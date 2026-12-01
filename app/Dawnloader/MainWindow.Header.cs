@@ -42,10 +42,29 @@ namespace Dawnloader
         }
 
         // ---------------- About, sites, details
-        void ShowAbout() { var a = new AboutWindow(busy, settings.AutoUpdate, v => settings.AutoUpdate = v, () => { restartAfterClose = true; Close(); }); a.ShowDialog(this); }
+        void ShowAbout() { var a = new AboutWindow(busy, settings.AutoUpdate, SetAutoUpdate, () => RestartToUpdate()); a.ShowDialog(this); }
 
         // ---------------- updating Dawnloader itself (Windows and Linux): look at start, download quietly, install when the app closes
-        bool restartAfterClose;
+        public const int MaxPasteLinks = 2000;   // more than this makes the list crawl; a normal playlist is far smaller
+        string relaunchPath;
+        // About > Restart now: swap the program now, and only close if that worked (otherwise the app stays open on the current version)
+        public bool RestartToUpdate()
+        {
+            string self;
+            if (!SelfUpdate.CanReplace(out self) || !SelfUpdate.Apply(self))
+            {
+                SetStatus("Couldn't install the update just now, so Dawnloader stays on this version. Try again later, or download the new version from GitHub.", "bad");
+                return false;
+            }
+            relaunchPath = self; Close(); return true;
+        }
+
+        public void SetAutoUpdate(bool on)
+        {
+            settings.AutoUpdate = on;
+            string exe; if (!on && SelfUpdate.CanReplace(out exe)) SelfUpdate.Discard(exe);   // switched off: a downloaded update must not install after all
+        }
+
         async void StartAutoUpdate()
         {
             string exe;
@@ -55,8 +74,9 @@ namespace Dawnloader
             try
             {
                 var r = await Updates.Check();
-                if (closed || !r.Newer || r.AssetUrl == null || SelfUpdate.PendingVersion != null) return;
-                await SelfUpdate.StageShared(r.AssetUrl, SelfUpdate.AssetSuffix(), exe, null);
+                if (closed || !r.Newer || r.AssetUrl == null || SelfUpdate.PendingVersion != null || !settings.AutoUpdate) return;
+                await SelfUpdate.StageOrReuse(r.AssetUrl, r.Latest, exe, null);
+                if (!settings.AutoUpdate) { SelfUpdate.Discard(exe); return; }   // switched off while it was downloading
                 SelfUpdate.PendingVersion = r.Latest;
                 if (!closed && !busy) SetStatus("Dawnloader " + r.Latest + " is downloaded. It installs when you close Dawnloader (or restart from About).", "ok");
             }
@@ -183,12 +203,13 @@ namespace Dawnloader
         }
 
         // ---------------- copied-link catcher
-        DispatcherTimer clipTimer; string lastClip; bool clipReading;
+        DispatcherTimer clipTimer; string lastClip; bool clipReading; int clipIdle;
         public bool CatchOn { get { return ckCatch.IsChecked == true; } set { ckCatch.IsChecked = value; } }
 
         void StartClipboardWatch()
         {
             if (clipTimer == null) { clipTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) }; clipTimer.Tick += (s, e) => PollClipboard(); }
+            clipIdle = 0; ApplyClipInterval();
             if (CatchOn) clipTimer.Start(); else clipTimer.Stop();
         }
 
@@ -196,9 +217,22 @@ namespace Dawnloader
         {
             if (clipReading || Clipboard == null || !CatchOn) return;
             clipReading = true;
-            try { string t = await Clipboard.GetTextAsync(); if (lastClip == null) lastClip = t ?? ""; else CatchText(t); }
+            try { ClipTick(await Clipboard.GetTextAsync()); }
             catch { }
             finally { clipReading = false; }
+        }
+
+        // The clipboard can't tell us when it changes, so it is read on a timer. While nothing changes the timer slows down
+        // (0.7 s, then 1.5 s, then 3 s) and goes back to fast when the clipboard changes or the window is switched to.
+        public int ClipIntervalMs { get { return clipIdle < 10 ? 700 : clipIdle < 30 ? 1500 : 3000; } }
+        public void WakeClipWatch() { clipIdle = 0; ApplyClipInterval(); }
+        void ApplyClipInterval() { if (clipTimer != null) clipTimer.Interval = TimeSpan.FromMilliseconds(ClipIntervalMs); }
+        public void ClipTick(string t)
+        {
+            if (lastClip == null) { lastClip = t ?? ""; return; }
+            if (t == lastClip) { if (clipIdle < 1000) clipIdle++; ApplyClipInterval(); return; }
+            clipIdle = 0; ApplyClipInterval();
+            CatchText(t);
         }
 
         // the clipboard holds this text: add the video links in it

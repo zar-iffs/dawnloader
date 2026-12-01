@@ -38,7 +38,8 @@ namespace Dawnloader.Core
                     if (d == null || !d.TryGetValue("tag_name", out tag)) { r.Error = "no release found"; return r; }
                     r.Latest = Convert.ToString(tag).TrimStart('v', 'V');
                     r.Url = d.TryGetValue("html_url", out url) ? Convert.ToString(url) : "https://github.com/" + AppInfo.Repo + "/releases/latest";
-                    r.Newer = IsNewer(r.Latest, AppInfo.Version);
+                    string done = SelfUpdate.InstalledVersion();
+                    r.Newer = IsNewer(r.Latest, AppInfo.Version) && (done == null || IsNewer(r.Latest, done));   // not the release we just installed
                     object assets; d.TryGetValue("assets", out assets); r.AssetUrl = SelfUpdate.PickAsset(assets, SelfUpdate.AssetSuffix());
                 }
             }

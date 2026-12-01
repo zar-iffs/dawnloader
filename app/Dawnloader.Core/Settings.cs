@@ -15,12 +15,23 @@ namespace Dawnloader.Core
         public string Skin = "";
         // "Exact" clip cutting is deliberately NOT stored: it starts off every run
 
-        public static string FilePath { get { return Path.Combine(Platform.DataDir, "settings.txt"); } }
+        // same file name as the Windows classic version. (Classic keeps its file next to its script; the first start here picks that one up if it sits next to this program.)
+        public static string FilePath { get { return Path.Combine(Platform.DataDir, "dawnloader-settings.txt"); } }
+        static IEnumerable<string> OlderFiles()
+        {
+            yield return Path.Combine(Platform.DataDir, "settings.txt");                 // the name the early previews used
+            yield return Path.Combine(AppContext.BaseDirectory, "dawnloader-settings.txt");   // classic, when unpacked in the same folder
+        }
+        static readonly HashSet<string> Known = new HashSet<string> { "OutDir", "Mode", "Quality", "Container", "AFmt", "ABr", "Cookies", "CookieFile", "Subs", "Thumb", "Catch", "Skin", "AutoUpdate" };
+        Dictionary<string, string> other = new Dictionary<string, string>();   // keys another version wrote: kept when we save
 
         public static Settings Load(string path = null)
         {
             var s = new Settings(); var d = new Dictionary<string, string>();
-            try { foreach (var line in File.ReadAllLines(path ?? FilePath)) { int i = line.IndexOf('='); if (i > 0) d[line.Substring(0, i)] = line.Substring(i + 1); } } catch { }
+            string from = path ?? FilePath;
+            if (path == null && !File.Exists(from)) foreach (var o in OlderFiles()) if (File.Exists(o)) { from = o; break; }
+            try { foreach (var line in File.ReadAllLines(from)) { int i = line.IndexOf('='); if (i > 0) d[line.Substring(0, i)] = line.Substring(i + 1); } } catch { }
+            foreach (var kv in d) if (!Known.Contains(kv.Key)) s.other[kv.Key] = kv.Value;
             string v;
             if (d.TryGetValue("OutDir", out v) && v.Length > 0) s.OutDir = v;
             s.Audio = d.TryGetValue("Mode", out v) && v == "Audio";
@@ -46,9 +57,13 @@ namespace Dawnloader.Core
             try
             {
                 string p = path ?? FilePath; Directory.CreateDirectory(Path.GetDirectoryName(p));
-                File.WriteAllLines(p, new[] {
+                var lines = new List<string> {
                     "OutDir=" + OutDir, "Mode=" + (Audio ? "Audio" : "Video"), "Quality=" + Quality, "Container=" + Container, "AFmt=" + AFmt, "ABr=" + ABr,
-                    "Cookies=" + Cookies, "CookieFile=" + CookieFile, "Subs=" + (Subs ? 1 : 0), "Thumb=" + (Thumb ? 1 : 0), "Catch=" + (Catch ? 1 : 0), "Skin=" + Skin, "AutoUpdate=" + (AutoUpdate ? 1 : 0) });
+                    "Cookies=" + Cookies, "CookieFile=" + CookieFile, "Subs=" + (Subs ? 1 : 0), "Thumb=" + (Thumb ? 1 : 0), "Catch=" + (Catch ? 1 : 0), "Skin=" + Skin, "AutoUpdate=" + (AutoUpdate ? 1 : 0) };
+                foreach (var kv in other) lines.Add(kv.Key + "=" + kv.Value);
+                string tmp = p + "." + Environment.ProcessId + ".tmp";   // write beside it, then swap in: a crash never leaves half a file
+                try { File.WriteAllLines(tmp, lines); File.Move(tmp, p, true); }
+                finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }
             }
             catch { }
         }
