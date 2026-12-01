@@ -1,0 +1,783 @@
+// The download engine: turns pasted links into checked items, downloads them with yt-dlp (+ aria2, ffmpeg), cuts clips,
+// keeps the download history. It has no window code; the window listens to the events and calls the public methods.
+// Everything runs on the window's thread (callbacks from worker threads are posted back through `ui`).
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Net.Http;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+
+namespace Dawnloader.Core
+{
+    public partial class Engine
+    {
+        // ---------------- wiring
+        readonly Action<Action> ui;
+        public Func<Opts> Options = () => new Opts();
+        public Func<string> OutDirSource = () => Platform.DefaultDownloads;
+        public string OutDir { get { return (OutDirSource() ?? "").Trim().TrimEnd('\\', '/'); } }
+
+        public event Action<Item> Changed;                 // a row's text, status or picture changed
+        public event Action ListChanged;                   // rows were added or removed
+        public event Action<string> Log;
+        public event Action<string, string> Status;        // text, kind: "ok" | "warn" | "bad" | ""
+        public event Action<double> Progress;              // whole run, 0..1
+        public event Action<bool> BusyChanged;
+        public event Action<string> NeedTools;             // yt-dlp/ffmpeg missing when a download was asked for
+
+        public Engine(Action<Action> ui) { this.ui = ui; }
+
+        void L(string s) { if (Log != null) Log(s); }
+        void Say(string s, string kind) { if (Status != null) Status(s, kind); }
+        void Bar(double v) { if (Progress != null) Progress(Math.Max(0, Math.Min(1, v))); }
+        void Touch(Item it) { if (Changed != null) Changed(it); }
+        void SetItemStatus(Item it, string text, string kind, string action = "")
+        {
+            if (it.Status == text && it.StatusKind == kind && it.Action == (action ?? "")) return;
+            it.Status = text; it.StatusKind = kind; it.Action = action ?? ""; Touch(it);
+        }
+
+        // ---------------- helper tools
+        public string YtDlp, Ffmpeg, Deno, Aria2, PathEnv;
+        public string YtDlpVersion = "";
+        public void FindTools(string appDir)
+        {
+            var dirs = Platform.ToolSearchPath(appDir);
+            YtDlp = Platform.FindTool("yt-dlp", dirs); Ffmpeg = Platform.FindTool("ffmpeg", dirs);
+            Deno = Platform.FindTool("deno", dirs); Aria2 = Platform.FindTool("aria2c", dirs);
+            // yt-dlp looks for deno and aria2c on PATH, so their folders go first
+            if (Aria2 != null) dirs.Insert(0, Path.GetDirectoryName(Aria2));
+            if (Deno != null) dirs.Insert(0, Path.GetDirectoryName(Deno));
+            PathEnv = string.Join(Path.PathSeparator.ToString(), dirs);
+        }
+
+        // ---------------- links -> items
+        public List<Item> Items = new List<Item>();
+        public bool Busy { get; private set; }
+        Runner fetchRunner, dlRunner; Item fetching; int fetchStage; readonly StringBuilder fetchOut = new StringBuilder();
+
+        public static List<string> UrlsIn(string text)
+        {
+            var list = new List<string>();
+            foreach (var part in (text ?? "").Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (!Regex.IsMatch(part, "^https?://", RegexOptions.IgnoreCase)) continue;
+                string u = CleanUrl(part);
+                if (!list.Contains(u)) list.Add(u);
+            }
+            return list;
+        }
+
+        // makes the list match the links (keeps rows already checked). While downloading the list can only grow.
+        public int SetLinks(IEnumerable<string> urls)
+        {
+            var keep = new List<Item>(); int added = 0;
+            if (Busy) keep.AddRange(Items);
+            foreach (var u in urls)
+            {
+                Item found = null;
+                foreach (var it in Items) if (it.Url == u) { found = it; break; }
+                if (Busy && found != null) continue;
+                if (found == null)
+                {
+                    found = new Item(); found.Url = u; found.Title = u; found.TitleText = u; found.IsPlaylist = IsPurePlaylist(u);
+                    found.Kind = KindOf(u);
+                    if (found.Kind == "drive") { found.DriveId = Web.DriveId(u); found.IsPlaylist = false; found.Title = found.TitleText = "Google Drive file"; }
+                    found.Status = "Checking..."; added++;
+                    if (Adult.Url(u)) { found.State = 3; found.Error = "adult"; found.TitleText = Web.HostOf(u); found.Status = Adult.Short; found.StatusKind = "bad"; found.Tip = Adult.Why; }
+                }
+                keep.Add(found);
+            }
+            foreach (var it in Items) if (!keep.Contains(it) && it == fetching && fetchRunner != null) fetchRunner.Kill();
+            Items = keep;
+            if (Busy && added > 0) Say("Added " + (added == 1 ? "1 link" : added + " links") + " - press Download when the current ones finish.", "ok");
+            if (ListChanged != null) ListChanged();
+            FetchNext();
+            return added;
+        }
+
+        public void Remove(Item it)
+        {
+            if (Busy && InRun(it)) return;
+            var l = new List<string>(); foreach (var x in Items) if (x != it) l.Add(x.Url);
+            SetLinks(l);
+        }
+
+        public void SetPlaylist(Item it, bool whole)
+        {
+            it.PlForce = whole; it.IsPlaylist = IsPurePlaylist(it.Url) || (whole && InPlaylist(it));
+            it.State = 0; it.Formats = null; it.Est = -1; it.Count = 0; it.PlDuration = 0;
+            it.TitleText = it.Title; it.LenText = ""; it.SizeText = "";
+            SetItemStatus(it, "Checking...", ""); FetchNext();
+        }
+
+        // ---------------- checking links (one at a time, in the background)
+        void FetchNext()
+        {
+            if (fetchRunner != null) return;
+            Item next = null;
+            foreach (var it in Items) if (it.State == 0 && (YtDlp != null || it.Kind == "drive")) { next = it; break; }
+            if (next == null) return;
+            fetching = next; next.State = 1; SetItemStatus(next, "Checking...", "");
+            if (next.Kind == "drive")
+            {
+                // Google Drive moves to the shared engine in the next step
+                next.State = 3; next.Error = "drive"; SetItemStatus(next, "Google Drive: not in this preview yet", "bad"); FetchNext(); return;
+            }
+            fetchStage = next.IsPlaylist ? 1 : 2;
+            RunFetch(next, next.Url);
+        }
+
+        void RunFetch(Item it, string url)
+        {
+            var o = Options();
+            var a = new List<string> { "--no-warnings", "--ignore-config", "--encoding", "utf-8" };
+            if (it.UseCookies) CookieArgs(o, a);
+            if (fetchStage == 1) { a.Add("--yes-playlist"); a.Add("--flat-playlist"); a.Add("-J"); }
+            else
+            {
+                a.Add("--no-playlist");
+                a.Add("--print"); a.Add("%(.{id,title,channel,uploader,duration,extractor_key,playlist_count,thumbnail,webpage_url_domain,age_limit})j");
+                a.Add("--print"); a.Add("%(formats.:.{format_id,ext,vcodec,acodec,width,height,tbr,abr,filesize,filesize_approx,protocol,url})j");
+            }
+            a.Add("--"); a.Add(url);
+            fetchOut.Length = 0;
+            fetchRunner = new Runner(ui);
+            fetchRunner.Line += s => fetchOut.AppendLine(s);
+            fetchRunner.Exited += code => FetchDone(it, code);
+            try { fetchRunner.Start(YtDlp, a, PathEnv); }
+            catch (Exception ex) { fetchRunner = null; it.State = 3; SetItemStatus(it, "Can't run yt-dlp", "bad"); L("ERROR starting yt-dlp: " + ex.Message); }
+        }
+
+        void FetchDone(Item it, int code)
+        {
+            var r = fetchRunner; fetchRunner = null;
+            string output = fetchOut.ToString();
+            if (!Items.Contains(it) || (r != null && r.Killed)) { if (Items.Contains(it)) it.State = 0; FetchNext(); return; }
+            try
+            {
+                if (fetchStage == 1)
+                {
+                    string json = FirstJsonLine(output, '{');
+                    if (code != 0 || json == null) throw new Exception(ErrorText(output));
+                    var d = (Dictionary<string, object>)Json.Parse(json);
+                    if (Adult.Extractor(Str(d, "extractor_key", "")) || Adult.Host(Str(d, "webpage_url_domain", "")) || Adult.Url(Str(d, "webpage_url", ""))) throw new Exception(Adult.Why);
+                    it.Title = Str(d, "title", it.Url); it.Channel = Str(d, "channel", Str(d, "uploader", ""));
+                    var entries = d.ContainsKey("entries") ? d["entries"] as object[] : null;
+                    it.Count = entries == null ? 0 : entries.Length;
+                    double total = 0; int known = 0; string firstUrl = null;
+                    it.PlKeys = new List<string>(); var arch = Archive(Options());
+                    if (entries != null)
+                        foreach (var eo in entries)
+                        {
+                            var e = eo as Dictionary<string, object>; if (e == null) continue;
+                            string ek = (Str(e, "ie_key", "") ?? "").ToLowerInvariant(), eid = Str(e, "id", "");
+                            if (ek != "" && eid != "") it.PlKeys.Add(ek + " " + eid);
+                            double du = Num(e, "duration"); if (du > 0) { total += du; known++; }
+                            if (firstUrl == null) { firstUrl = Str(e, "url", null); if (firstUrl == null && Str(e, "id", null) != null) firstUrl = "https://www.youtube.com/watch?v=" + Str(e, "id", ""); }
+                        }
+                    it.PlDuration = known > 0 ? total / known * it.Count : 0;
+                    it.PlHave = 0; foreach (var k in it.PlKeys) if (arch.Contains(k)) it.PlHave++;
+                    it.TitleText = it.Title + "  (playlist, " + it.Count + " videos)"; it.LenText = Fmtx.Dur(it.PlDuration); Touch(it);
+                    L("Playlist \"" + it.Title + "\": " + it.Count + " videos");
+                    if (firstUrl == null) throw new Exception("Playlist is empty or private.");
+                    fetchStage = 3;  // sample the first video for bitrate
+                    RunFetch(it, firstUrl);
+                    return;
+                }
+                string meta = FirstJsonLine(output, '{'), fm = FirstJsonLine(output, '[');
+                if (code != 0 || meta == null || fm == null) throw new Exception(ErrorText(output));
+                var md = (Dictionary<string, object>)Json.Parse(meta);
+                {
+                    string xk = Str(md, "extractor_key", ""); double age = Num(md, "age_limit");
+                    if (Adult.Extractor(xk) || Adult.Host(Str(md, "webpage_url_domain", "")) || (age >= 18 && (xk == "Generic" || xk == ""))) throw new Exception(Adult.Why);
+                }
+                var arr = (object[])Json.Parse(fm);
+                var list = new List<Fmt>();
+                foreach (var fo in arr)
+                {
+                    var f = fo as Dictionary<string, object>; if (f == null) continue;
+                    var x = new Fmt();
+                    x.Id = Str(f, "format_id", ""); x.Ext = Str(f, "ext", ""); x.V = Str(f, "vcodec", "none") ?? "none"; x.A = Str(f, "acodec", "none") ?? "none";
+                    x.Proto = Str(f, "protocol", ""); x.Url = Str(f, "url", ""); x.H = (int)Num(f, "height"); int w = (int)Num(f, "width"); if (w > 0 && x.H > 0) x.H = Math.Min(w, x.H); x.Tbr = Num(f, "tbr"); x.Abr = Num(f, "abr");
+                    x.Size = Num(f, "filesize"); if (x.Size <= 0) x.Size = Num(f, "filesize_approx");
+                    list.Add(x);
+                }
+                it.Formats = list; it.Duration = Num(md, "duration");
+                if (fetchStage == 2)
+                {
+                    it.Id = Str(md, "id", ""); it.Title = Str(md, "title", it.Url); it.Channel = Str(md, "channel", Str(md, "uploader", ""));
+                    it.TitleText = it.Title; it.LenText = Fmtx.Dur(it.Duration);
+                    it.Extractor = Str(md, "extractor_key", "");
+                    if (it.Extractor.StartsWith("Youtube") && it.Id != "") LoadThumb(it, "https://i.ytimg.com/vi/" + it.Id + "/mqdefault.jpg");
+                    else { string tu = Str(md, "thumbnail", ""); if (tu.StartsWith("http")) LoadThumb(it, tu); }
+                    string dom = Str(md, "webpage_url_domain", "");
+                    it.ArchiveKey = it.Extractor != "" && it.Id != "" ? it.Extractor.ToLowerInvariant() + " " + it.Id : "";
+                    it.Archived = !it.ForceAgain && it.ArchiveKey != "" && Archive(Options()).Contains(it.ArchiveKey);
+                    if (it.Archived && it.DonePath == null) { string hp = HistoryPath(it.ArchiveKey); if (hp != null) it.DonePath = hp; }
+                    if (it.Extractor != "" && it.Extractor != "Generic") it.Site = SiteName(it.Extractor, dom);
+                }
+                else
+                {
+                    string id = Str(md, "id", "");
+                    if (id != "" && Str(md, "extractor_key", "").StartsWith("Youtube")) LoadThumb(it, "https://i.ytimg.com/vi/" + id + "/mqdefault.jpg");
+                    if (it.PlDuration <= 0) it.PlDuration = it.Duration * it.Count;
+                    it.LenText = Fmtx.Dur(it.PlDuration);
+                }
+                int maxH = 0; foreach (var f in list) if (f.IsVideoOnly || f.IsMuxed) maxH = Math.Max(maxH, f.H);
+                it.Tip = it.Title + (it.Channel != "" ? "\n" + it.Channel : "") + (it.Site != "" ? "\n" + it.Site : "") + (maxH > 0 ? "\nBest available: " + maxH + "p" : "");
+                it.State = 2;
+                Recompute(it);
+            }
+            catch (Exception ex)
+            {
+                if (ex.Message == Adult.Why)
+                {
+                    it.State = 3; it.Error = "adult"; it.Formats = null; it.Tip = Adult.Why; it.LenText = ""; it.SizeText = "";
+                    SetItemStatus(it, Adult.Short, "bad", ""); Touch(it);
+                    L("Blocked (adult site): " + it.Url);
+                    FetchNext(); return;
+                }
+                if (NeedsSignIn(ex.Message, it) && !it.UseCookies && Options().Cookies != "")
+                {
+                    it.UseCookies = true; it.State = 0;
+                    L("Needs sign-in, retrying with " + Options().Cookies + ": " + it.Url);
+                    FetchNext(); return;
+                }
+                it.State = 3; it.Error = ex.Message;
+                string st = Friendly(ex.Message, 30), act = ActionFor(ex.Message, it);
+                if (IsDrm(ex.Message, it.Url)) { st = "Copy-protected (DRM)"; act = ""; }
+                else if (NeedsSignIn(ex.Message, it)) st = Options().Cookies == "" ? "Needs sign-in" : "No access with this sign-in";
+                it.Tip = IsDrm(ex.Message, it.Url) ? "This service uses copy protection (DRM), so Dawnloader can't download it.\n\n" + ex.Message : ex.Message;
+                SetItemStatus(it, st, "bad", act); Touch(it);
+                L("Could not read " + it.Url + ": " + ex.Message);
+            }
+            FetchNext();
+        }
+
+        static readonly HttpClient http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+        void LoadThumb(Item it, string url)
+        {
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try { var b = http.GetByteArrayAsync(url).Result; ui(() => { it.Thumb = b; Touch(it); }); } catch { }
+            });
+        }
+
+        void ProbeDirect(Item it)
+        {
+            it.Probed = true;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                long size = Web.DirectSize(it.Url);
+                if (size <= 0 && it.Formats != null && it.Formats.Count > 0)
+                {
+                    var last = it.Formats[it.Formats.Count - 1];
+                    if (last.Proto.StartsWith("http") && last.Url.StartsWith("http")) size = Web.DirectSize(last.Url);
+                }
+                ui(() => { if (size > 0) { it.ProbeSize = size; Recompute(it); } });
+            });
+        }
+
+        // ---------------- size estimate + "Ready" text
+        public void RecomputeAll() { foreach (var it in Items) Recompute(it); }
+        public void Recompute(Item it)
+        {
+            if (it.State != 2) return;
+            string desc; var o = Options();
+            it.Est = Est.ForItem(it, o, out desc);
+            if (it.Est < 0 && it.ProbeSize > 0) { it.Est = it.ProbeSize; if (desc == "") desc = "Ready"; }
+            bool exact = it.Est >= 0 && it.Est == it.ProbeSize && o.Video;
+            string extra = "";
+            if (it.HasClip && !it.IsPlaylist)
+            {
+                double len = (it.Duration > 0 ? Math.Min(it.ClipEnd, it.Duration) : it.ClipEnd) - it.ClipStart;
+                if (it.Est > 0 && it.Duration > 0) it.Est = it.Est * Math.Max(0.01, len / it.Duration) + 200000;
+                exact = false;
+                it.LenText = Fmtx.Dur(len) + " clip";
+                extra += " · clip " + Clock(it.ClipStart) + "-" + Clock(it.ClipEnd);
+            }
+            else if (!it.IsPlaylist) it.LenText = Fmtx.Dur(it.Duration);
+            if (it.IsPlaylist && it.Count > 0 && it.PlHave > 0 && !it.ForceAgain)
+            {
+                int fresh = Math.Max(0, it.Count - it.PlHave);
+                if (it.Est > 0) it.Est = it.Est * fresh / it.Count;
+                extra += fresh == 0 ? "" : " · " + fresh + " new";
+            }
+            it.SizeText = it.Est < 0 ? "?" : (exact ? "" : o.Video ? "≈ " : "≤ ") + Fmtx.Bytes(it.Est);
+            if (!InRun(it) && !it.Done)
+            {
+                bool allHave = it.IsPlaylist && it.Count > 0 && it.PlHave >= it.Count && !it.ForceAgain;
+                if (it.Archived && !it.HasClip) { it.SizeText = "0 B"; SetItemStatus(it, "Already downloaded", "", it.DonePath != null && File.Exists(it.DonePath) ? "show" : "again"); }
+                else if (allHave) { it.SizeText = "0 B"; SetItemStatus(it, "All " + it.Count + " already downloaded", "", "again"); }
+                else SetItemStatus(it, (desc == "" ? "Ready" : desc) + extra + (it.UseCookies ? " · signed in" : "") +
+                    (InPlaylist(it) && !it.IsPlaylist ? " · in a playlist" : ""), "", it.DonePath != null && File.Exists(it.DonePath) ? "show" : "");
+            }
+            Touch(it);
+            if (it.Est < 0 && it.Kind == "other" && !it.Probed && !it.IsPlaylist) ProbeDirect(it);
+        }
+
+        // "3 links · ≈ 1.2 GB · 40 GB free"; low = not enough space
+        public string Summary(out bool low)
+        {
+            low = false;
+            if (Items.Count == 0) return "";
+            double total = 0; int checking = 0;
+            foreach (var it in Items) { if (it.State < 2) checking++; else if (it.Est >= 0 && !(it.Archived && !it.HasClip)) total += it.Est; }
+            var sb = new StringBuilder(Items.Count == 1 ? "1 link" : Items.Count + " links");
+            if (total > 0) sb.Append("  ·  ≈ " + Fmtx.Bytes(total));
+            if (checking > 0) sb.Append("  ·  checking " + checking + "...");
+            try
+            {
+                var di = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(OutDir)));
+                sb.Append("  ·  " + Fmtx.Bytes(di.AvailableFreeSpace) + " free");
+                if (total > di.AvailableFreeSpace * 0.95) { low = true; sb.Append(" - not enough space!"); }
+            }
+            catch { }
+            return sb.ToString();
+        }
+
+        // ---------------- downloading
+        List<Item> queue; int dlIndex, attempt, plIdx, plCount, plSkipped;
+        bool cancelAll, saw403, sawBot, ariaRun; string lastErr, lastDest; int lastRowTick;
+
+        public bool InRun(Item it) { return Busy && (queue == null || queue.Contains(it)); }
+
+        void SetBusy(bool b) { Busy = b; if (BusyChanged != null) BusyChanged(b); }
+
+        public void StartDownloads(List<Item> only = null)
+        {
+            bool needYt = false; foreach (var it in only ?? Items) if (it.Kind != "drive") needYt = true;
+            if (needYt && (YtDlp == null || Ffmpeg == null)) { if (NeedTools != null) NeedTools("Downloading needs a few free helper tools that aren't installed yet."); return; }
+            if (Items.Count == 0) { Say("Paste a link first.", "warn"); return; }
+            try { Directory.CreateDirectory(OutDir); }
+            catch (Exception ex) { Say("Can't use that folder: " + ex.Message, "bad"); return; }
+            queue = new List<Item>();
+            foreach (var it in only ?? Items)
+            {
+                if (it.State == 3 && it.Error == "adult") continue;
+                if (it.State == 3) { string was = Regex.Replace(it.Status ?? "", "^Skipped: ", ""); SetItemStatus(it, "Skipped: " + (was != "" ? was : Friendly(it.Error ?? "", 22)), "bad", it.Action); continue; }
+                if (it.State < 2) { SetItemStatus(it, "Skipped: still checking", "bad"); continue; }
+                if (only == null && it.Archived && !it.HasClip) { SetItemStatus(it, "Skipped - already downloaded", "", it.DonePath != null ? "show" : "again"); continue; }
+                if (only == null && it.IsPlaylist && it.Count > 0 && it.PlHave >= it.Count && !it.ForceAgain) { SetItemStatus(it, "Skipped - all already downloaded", "", "again"); continue; }
+                it.Done = false; it.NoSubs = false; it.NoAria = false; SetItemStatus(it, "Waiting", ""); queue.Add(it);
+            }
+            if (queue.Count == 0) { Say("Nothing new to download - see the Status column.", "warn"); return; }
+            cancelAll = false; dlIndex = 0; Bar(0);
+            if (fetchRunner != null) fetchRunner.Kill();
+            SetBusy(true);
+            L(""); L("=== Download started " + DateTime.Now.ToString("HH:mm:ss") + " ===");
+            NextDownload();
+        }
+
+        void NextDownload()
+        {
+            if (cancelAll || dlIndex >= queue.Count) { FinishAll(); return; }
+            attempt = 0;
+            StartItem(queue[dlIndex], null);
+        }
+
+        void StartItem(Item it, string extractorArgs)
+        {
+            if (Adult.Url(it.Url) || Adult.Extractor(it.Extractor))
+            {
+                it.State = 3; it.Error = "adult"; SetItemStatus(it, Adult.Short, "bad", ""); L("Blocked (adult site): " + it.Url);
+                dlIndex++; NextDownload(); return;
+            }
+            saw403 = false; sawBot = false; lastErr = null; plIdx = 0; plCount = 0; lastDest = null; plSkipped = 0;
+            SetItemStatus(it, attempt > 0 ? "Retrying (" + attempt + "/" + Fallbacks.Length + ")..." : "Starting...", "run");
+            var args = BuildArgs(it, Options(), extractorArgs);
+            var sb = new StringBuilder(); foreach (var x in args) sb.Append(Runner.Quote(x)).Append(' ');
+            L("> yt-dlp " + sb.ToString().Trim());
+            dlRunner = new Runner(ui);
+            dlRunner.Line += s => OnDlLine(it, s);
+            dlRunner.Exited += code => OnDlExit(it, code);
+            try { dlRunner.Start(YtDlp, args, PathEnv); }
+            catch (Exception ex) { L("ERROR: " + ex.Message); OnDlExit(it, -1); }
+        }
+
+        static readonly string[] Fallbacks = { "youtube:player_client=web_safari,android_vr", "youtube:player_client=tv,mweb" };
+
+        public List<string> BuildArgs(Item it, Opts o, string extractorArgs)
+        {
+            var a = new List<string> { "--newline", "--ignore-config", "--encoding", "utf-8", "-N", "8" };
+            // aria2 splits each ordinary file into up to 16 parts fetched at once; streams made of many pieces stay with yt-dlp (-N 8)
+            ariaRun = Aria2 != null && !it.NoAria;
+            if (ariaRun) { a.Add("--downloader"); a.Add("http:aria2c"); a.Add("--downloader-args"); a.Add("aria2c:--summary-interval=1"); }
+            if (Ffmpeg != null) { a.Add("--ffmpeg-location"); a.Add(Path.GetDirectoryName(Ffmpeg)); }
+            string outDir = OutDir;
+            string clipTag = it.HasClip && !it.IsPlaylist ? " [clip " + Stamp(it.ClipStart) + "-" + Stamp(it.ClipEnd) + "]" : "";
+            // a clip: the whole video comes down at full speed into a temporary folder and is cut on this computer afterwards
+            it.FastClip = clipTag != "";
+            if (it.FastClip) it.TmpDir = Path.Combine(outDir, ".dawnloader-tmp-" + Regex.Replace(it.Id != "" ? it.Id : Math.Abs(it.Url.GetHashCode()).ToString(), @"[^\w-]", "_"));
+            a.Add("-P"); a.Add(it.FastClip ? it.TmpDir : outDir);
+            if (it.IsPlaylist) { a.Add("--yes-playlist"); a.Add("-o"); a.Add("%(playlist_title|Single videos).80B/%(playlist_index&{} - |)s%(title).90B [%(id)s].%(ext)s"); }
+            else { a.Add("--no-playlist"); a.Add("-o"); a.Add(it.Kind == "youtube" ? "%(title).150B [%(id)s]" + clipTag + ".%(ext)s" : (it.Extractor == "" || it.Extractor == "Generic") ? "%(title).150B" + clipTag + ".%(ext)s" : "%(title).90B [%(id)s]" + clipTag + ".%(ext)s"); }
+            if (clipTag == "" && !it.ForceAgain) { a.Add("--download-archive"); a.Add(ArchiveFile(o)); }
+            bool thumbOk = o.Thumb;
+            if (o.Video)
+            {
+                string res = o.Height > 0 ? "res:" + o.Height : "res";
+                string cont = o.Container;
+                bool upTo1080 = o.Height > 0 && o.Height <= 1080;
+                string sort = cont == "mp4" ? res + ",vcodec:h264,acodec:aac"
+                            : cont == "webm" ? res + ",ext:webm:webm"
+                            : upTo1080 ? res + ",vcodec:h264" : res;
+                if (it.Kind != "youtube" && upTo1080 && cont != "webm")
+                    sort = "vcodec:h264," + res + (cont == "mp4" ? ",acodec:aac" : "");
+                a.AddRange(new[] { "-f", "bv*+ba/b", "-S", sort, "--merge-output-format", cont });
+                if (cont == "webm") thumbOk = false;
+                if (o.Subs && !it.NoSubs && clipTag != "") a.AddRange(new[] { "--write-subs", "--write-auto-subs", "--sub-langs", "en.*,en", "--convert-subs", "srt" });
+                else if (o.Subs && !it.NoSubs) a.AddRange(new[] { "--write-subs", "--write-auto-subs", "--sub-langs", "en.*,en", "--embed-subs", "--compat-options", "no-keep-subs" });
+            }
+            else
+            {
+                string src = o.AFmt == "m4a" ? "ba[ext=m4a]/ba/b" : o.AFmt == "opus" ? "ba[acodec=opus]/ba/b" : "ba/b";
+                a.AddRange(new[] { "-f", src, "-x" });
+                if (o.AFmt != "best") { a.Add("--audio-format"); a.Add(o.AFmt); }
+                if (o.AFmt == "mp3" || o.AFmt == "m4a" || o.AFmt == "opus") { a.Add("--audio-quality"); a.Add(o.ABr); }
+                if (o.AFmt == "wav") thumbOk = false;
+            }
+            if (thumbOk) a.Add("--embed-thumbnail");
+            if (o.Thumb) a.Add("--embed-metadata");
+            if (it.UseCookies) CookieArgs(o, a);
+            if (extractorArgs != null) { a.Add("--extractor-args"); a.Add(extractorArgs); }
+            a.Add("--"); a.Add(it.Url);
+            return a;
+        }
+
+        // progress lines arrive many times a second; the row is updated at most 4 times a second
+        bool RowDue(bool force)
+        {
+            int now = Environment.TickCount;
+            if (!force && unchecked(now - lastRowTick) < 250) return false;
+            lastRowTick = now; return true;
+        }
+
+        void OnDlLine(Item it, string line)
+        {
+            Match ar = Regex.Match(line, @"\[#\w+\s+([^/\s]+)/([^(\s]+)\((\d+)%\)\s+CN:(\d+)\s+DL:(\S+?)(?:\s+ETA:(\w+))?\]");
+            if (ar.Success)
+            {
+                int pc = int.Parse(ar.Groups[3].Value); string eta = ar.Groups[6].Value, spd = ar.Groups[5].Value + "/s";
+                string pl = plCount > 0 ? " (" + plIdx + "/" + plCount + ")" : "";
+                if (RowDue(pc >= 100))
+                    SetItemStatus(it, (it.FastClip ? "Full video " : "Downloading ") + pc + "%" + pl + (eta != "" ? "  ·  " + eta + " left" : ""), "run");
+                double frac = plCount > 0 ? ((plIdx - 1) + pc / 100.0) / plCount : pc / 100.0;
+                Bar((dlIndex + frac) / queue.Count);
+                Say("Downloading " + (dlIndex + 1) + " of " + queue.Count + ": " + it.Title + "  ·  " + spd + "  ·  " + ar.Groups[4].Value + " connections" + (eta != "" ? "  ·  " + eta + " left" : ""), "");
+                return;
+            }
+            if (ariaRun && (line.Trim() == "" || Regex.IsMatch(line, @"^\s*(\*\*\* Download Progress Summary|={10,}|-{10,}|FILE: )"))) return;
+            Match m = Regex.Match(line, @"^\[download\]\s+([\d.]+)%(.*)");
+            if (m.Success)
+            {
+                double pct = double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+                Match sp = Regex.Match(m.Groups[2].Value, @"at\s+(\S+)\s+ETA\s+(\S+)");
+                string extra = sp.Success ? "  ·  " + sp.Groups[1].Value + "  ·  " + sp.Groups[2].Value + " left" : "";
+                string pl = plCount > 0 ? " (" + plIdx + "/" + plCount + ")" : "";
+                string rowEta = sp.Success && Regex.IsMatch(sp.Groups[2].Value, @"\d") ? "  ·  " + sp.Groups[2].Value + " left" : "";
+                if (RowDue(pct >= 100)) SetItemStatus(it, (it.FastClip ? "Full video " : "Downloading ") + (int)pct + "%" + pl + rowEta, "run");
+                double frac = plCount > 0 ? ((plIdx - 1) + pct / 100.0) / plCount : pct / 100.0;
+                Bar((dlIndex + frac) / queue.Count);
+                Say("Downloading " + (dlIndex + 1) + " of " + queue.Count + ": " + it.Title + extra, "");
+                return;
+            }
+            L(line);
+            Match pm = Regex.Match(line, @"^\[download\] Downloading item (\d+) of (\d+)");
+            if (pm.Success) { plIdx = int.Parse(pm.Groups[1].Value); plCount = int.Parse(pm.Groups[2].Value); }
+            var dm = Regex.Match(line, @"^\[(?:download|ExtractAudio|VideoConvertor|FixupM3u8)\] Destination: (.+)$");
+            if (dm.Success) lastDest = dm.Groups[1].Value.Trim();
+            dm = Regex.Match(line, @"^\[Merger\] Merging formats into ""(.+)""$"); if (dm.Success) lastDest = dm.Groups[1].Value;
+            dm = Regex.Match(line, @"^\[download\] (.+) has already been downloaded$"); if (dm.Success) lastDest = dm.Groups[1].Value;
+            if (Regex.IsMatch(line, @"^\[download\] .+ has already been recorded in the archive")) plSkipped++;
+            if (line.StartsWith("[Merger]")) SetItemStatus(it, "Joining video + audio...", "run");
+            else if (line.StartsWith("[ExtractAudio]")) SetItemStatus(it, "Converting to " + Options().AFmt.ToUpperInvariant() + "...", "run");
+            else if (line.StartsWith("[EmbedThumbnail]") || line.StartsWith("[Metadata]")) SetItemStatus(it, "Adding cover + tags...", "run");
+            if (line.Contains("HTTP Error 403")) saw403 = true;
+            if (Regex.IsMatch(line, "confirm you.re not a bot", RegexOptions.IgnoreCase)) sawBot = true;
+            if (line.StartsWith("ERROR:")) lastErr = line.Substring(6).Trim();
+        }
+
+        volatile bool cutting, cutCancel; volatile Process cutProc;
+
+        void OnDlExit(Item it, int code)
+        {
+            bool killed = dlRunner != null && dlRunner.Killed; dlRunner = null;
+            if (killed || cancelAll) { SetItemStatus(it, "Cancelled", "bad", "retry"); FinishAll(); return; }
+            if (code == 0 && it.FastClip && lastDest != null && Ffmpeg != null)
+            {
+                string full = Path.IsPathRooted(lastDest) ? lastDest : Path.Combine(it.TmpDir, lastDest);
+                var o = Options(); double cs = it.ClipStart, ce = it.Duration > 0 ? Math.Min(it.ClipEnd, it.Duration) : it.ClipEnd;
+                string outDir = OutDir, tmp = it.TmpDir; bool wantSubs = o.Video && o.Subs && !it.NoSubs;
+                cutting = true; cutCancel = false;
+                SetItemStatus(it, o.ClipExact && o.Video ? "Cutting the clip (exact, a moment)..." : "Cutting the clip...", "run");
+                Say("Downloading " + (dlIndex + 1) + " of " + queue.Count + ": " + it.Title + "  ·  cutting your clip", "");
+                ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    string final, res = CutClip(it, full, outDir, cs, ce, o.Video, o.ClipExact, out final), subNote = null;
+                    if (res == null && wantSubs) subNote = SubsForClip(final, tmp, cs, ce);
+                    string delErr = null;
+                    if (res == null && !cutCancel) delErr = DeleteTmp(tmp);
+                    ui(() =>
+                    {
+                        cutting = false;
+                        if (delErr != null) L("Could not remove the temporary folder " + tmp + ": " + delErr);
+                        if (cutCancel || cancelAll) { SetItemStatus(it, "Cancelled", "bad", "retry"); FinishAll(); return; }
+                        if (subNote != null) L("Subtitles for the clip: " + subNote);
+                        if (res != null) { lastErr = res; OnDlExitDone(it, 1); return; }
+                        lastDest = final; OnDlExitDone(it, 0);
+                    });
+                });
+                return;
+            }
+            OnDlExitDone(it, code);
+        }
+
+        void OnDlExitDone(Item it, int code)
+        {
+            var o = Options();
+            if (code == 0)
+            {
+                it.Done = true;
+                string full = lastDest == null ? null : (Path.IsPathRooted(lastDest) ? lastDest : Path.Combine(OutDir, lastDest));
+                if (full != null && File.Exists(full)) { it.DonePath = full; if (it.ArchiveKey != "" && !it.HasClip) AddHistory(it.ArchiveKey, full); }
+                string msg = "✓ Done";
+                if (it.NoSubs && o.Subs)
+                {
+                    msg += " · no subtitles (site limit)";
+                    it.Tip = Regex.Split(it.Tip ?? "", "\n\nSubtitles:")[0] + "\n\nSubtitles: the site limited subtitle requests, so this video was saved without them." +
+                        (o.Cookies == "" ? "\nTo get them, set 'Sign in with' to your browser (signed in to the site there), then click the ↻ icon on this row." : "\nTo get them, wait about an hour, then click the ↻ icon on this row.");
+                }
+                if (it.IsPlaylist && plSkipped > 0) msg += " · " + plSkipped + " already had";
+                else if (!it.IsPlaylist && plSkipped > 0) msg = "✓ Already downloaded before";
+                SetItemStatus(it, msg, "ok", it.DonePath != null ? "show" : ""); Touch(it);
+                if (it.ArchiveKey != "" && !it.HasClip) { it.Archived = true; archiveCache = null; }
+                it.ForceAgain = false;
+                dlIndex++; NextDownload(); return;
+            }
+            if (!it.NoSubs && o.Video && o.Subs && lastErr != null && Regex.IsMatch(lastErr, "subtitles?", RegexOptions.IgnoreCase) && Regex.IsMatch(lastErr, "HTTP Error|Unable to download", RegexOptions.IgnoreCase))
+            {
+                it.NoSubs = true; attempt = 0;
+                L("--- The site refused the subtitles (" + Friendly(lastErr, 40) + "). Downloading the video without them ---");
+                StartItem(it, null); return;
+            }
+            if (ariaRun && !it.NoAria && lastErr != null && Regex.IsMatch(lastErr, "aria2c|exited with code|HTTP Error|Connection|timed out", RegexOptions.IgnoreCase))
+            {
+                it.NoAria = true;
+                L("--- The fast 16-connection download failed (" + Friendly(lastErr, 40) + "). Trying again with a normal download ---");
+                StartItem(it, null); return;
+            }
+            if (saw403 && it.Kind == "youtube" && attempt < Fallbacks.Length)
+            {
+                string ea = Fallbacks[attempt]; attempt++;
+                L("--- YouTube refused the stream (HTTP 403). Automatic retry " + attempt + " of " + Fallbacks.Length + " using " + ea + " ---");
+                StartItem(it, ea); return;
+            }
+            bool signHint = sawBot || NeedsSignIn(lastErr ?? "", it) || (saw403 && it.Kind == "youtube");
+            if (signHint && !it.UseCookies && o.Cookies != "")
+            {
+                it.UseCookies = true; attempt = 0;
+                L("--- Trying again signed in (" + o.Cookies + ") ---");
+                StartItem(it, null); return;
+            }
+            string why = sawBot ? "needs sign-in" : (saw403 && it.Kind == "youtube") ? "blocked (403)" : Friendly(lastErr ?? ("exit code " + code), 22);
+            string act = sawBot ? (o.Cookies == "" ? "firefox" : "update") : (saw403 && it.Kind == "youtube") ? "update" : ActionFor(lastErr ?? "", it);
+            if (IsDrm(lastErr ?? "", it.Url)) { why = "copy-protected (DRM)"; act = ""; }
+            it.Tip = lastErr ?? why;
+            SetItemStatus(it, "Failed: " + why, "bad", act); Touch(it);
+            it.Error = ((saw403 && it.Kind == "youtube") || sawBot) ? "blocked" : "other";
+            dlIndex++; NextDownload();
+        }
+
+        void FinishAll()
+        {
+            int ok = 0, failed = 0, blocked = 0;
+            foreach (var it in queue) { if (it.Done) ok++; else if ((it.Status ?? "").StartsWith("Failed")) { failed++; if (it.Error == "blocked") blocked++; } }
+            SetBusy(false);
+            if (cancelAll) { Say("Cancelled. " + ok + " finished.", "warn"); Bar(0); }
+            else if (failed == 0 && queue.Count == Items.Count) { Bar(1); Say("✓ All done - " + ok + (ok == 1 ? " download" : " downloads") + " saved. Click the folder icon on a row to find it.", "ok"); }
+            else
+            {
+                Bar(1);
+                int skipped = 0, waiting = 0;
+                foreach (var x in Items) if (!queue.Contains(x)) { if ((x.Status ?? "").StartsWith("Skipped") || x.Error == "adult") skipped++; else waiting++; }
+                string msg = ok + " done" + (failed > 0 ? ", " + failed + " failed" : "") + (skipped > 0 ? ", " + skipped + " skipped" : "") + (waiting > 0 ? ", " + waiting + " waiting - press Download" : "") + ".";
+                if (blocked > 0)
+                {
+                    msg += " Blocked by YouTube - use the buttons in the Status column.";
+                    L(""); L("YouTube is blocking. Try in order: 1) Update yt-dlp  2) Sign-in = Firefox (logged in to YouTube, browser closed)  3) turn off VPN.");
+                }
+                else if (failed > 0) msg += " Click Details for the reason.";
+                Say(msg, failed > 0 ? "bad" : "ok");
+            }
+            FetchNext();
+        }
+
+        public void Cancel()
+        {
+            if (!Busy) return;
+            cancelAll = true;
+            if (cutting) { cutCancel = true; Say("Cancelling...", "warn"); Platform.KillTree(cutProc); return; }
+            if (dlRunner != null) dlRunner.Kill(); else FinishAll();
+            for (int i = dlIndex + 1; i < queue.Count; i++) SetItemStatus(queue[i], "Not started", "");
+        }
+
+        // ---------------- clips: cut on this computer
+        int RunFf(string[] args, Action<double> onTime)
+        {
+            var psi = new ProcessStartInfo(Ffmpeg) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
+            foreach (string x in args) psi.ArgumentList.Add(x);
+            using (var p = Process.Start(psi))
+            {
+                cutProc = p;
+                var errSb = new StringBuilder();
+                p.ErrorDataReceived += (se, ev) => { if (ev.Data != null) lock (errSb) errSb.AppendLine(ev.Data); };
+                p.BeginErrorReadLine();
+                string ln;
+                while ((ln = p.StandardOutput.ReadLine()) != null)
+                {
+                    if (onTime == null) continue;
+                    var tm = Regex.Match(ln, @"^out_time_(?:us|ms)=(\d+)");
+                    if (tm.Success) onTime(double.Parse(tm.Groups[1].Value, CultureInfo.InvariantCulture) / 1e6);
+                }
+                p.WaitForExit(); cutProc = null; string err; lock (errSb) err = errSb.ToString();
+                if (p.ExitCode != 0 && err.Length > 0) { string e2 = err.Trim(); ui(() => L("ffmpeg: " + e2)); }
+                return p.ExitCode;
+            }
+        }
+
+        string CutClip(Item it, string full, string outDir, double start, double end, bool video, bool exact, out string final)
+        {
+            final = null;
+            try
+            {
+                if (!File.Exists(full)) return "the downloaded video wasn't found";
+                Directory.CreateDirectory(outDir);
+                final = Path.Combine(outDir, Path.GetFileName(full));
+                string ext = Path.GetExtension(full).ToLowerInvariant();
+                var a = new List<string> { "-y", "-v", "error", "-ss", start.ToString("0.###", CultureInfo.InvariantCulture) };
+                if (end > start) { a.Add("-to"); a.Add(end.ToString("0.###", CultureInfo.InvariantCulture)); }
+                a.Add("-i"); a.Add(full); a.AddRange(new[] { "-map_chapters", "-1" });
+                if (video && exact && ext != ".webm") a.AddRange(new[] { "-map", "0:v:0", "-map", "0:a?", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k" });
+                else if (video) a.AddRange(new[] { "-map", "0:v", "-map", "0:a?", "-c", "copy", "-avoid_negative_ts", "make_zero" });
+                else a.AddRange(new[] { "-map", "0", "-c", "copy" });
+                a.Add(final);
+                Action<double> onTime = null;
+                if (video && exact && ext != ".webm")
+                {
+                    a.Insert(0, "pipe:1"); a.Insert(0, "-progress"); a.Insert(2, "-nostats");
+                    double len = Math.Max(1, end - start); var sw = Stopwatch.StartNew(); long lastUi = 0;
+                    onTime = t =>
+                    {
+                        if (sw.ElapsedMilliseconds - lastUi < 500) return; lastUi = sw.ElapsedMilliseconds;
+                        double pc = Math.Max(0.01, Math.Min(0.99, t / len)), left = sw.Elapsed.TotalSeconds * (1 - pc) / pc;
+                        ui(() => { if (cutting) { SetItemStatus(it, "Cutting " + (int)(pc * 100) + "%  ·  " + Eta(left) + " left", "run"); Bar((dlIndex + pc) / queue.Count); } });
+                    };
+                }
+                int rc = RunFf(a.ToArray(), onTime);
+                if (cutCancel) { TryDel(final); return null; }
+                if (rc != 0 || !File.Exists(final) || new FileInfo(final).Length == 0) { TryDel(final); return "ffmpeg couldn't cut the clip (see Details)"; }
+                return null;
+            }
+            catch (Exception ex) { return ex.Message; }
+        }
+        static void TryDel(string f) { try { File.Delete(f); } catch { } }
+        static string Eta(double sec) { int s = (int)Math.Ceiling(sec); return s < 60 ? s + "s" : (s / 60) + ":" + (s % 60).ToString("00"); }
+
+        // yt-dlp's subtitles cover the whole video: cut them to the clip, embed them, remove the loose files. null = success.
+        string SubsForClip(string video, string subsDir, double start, double end)
+        {
+            try
+            {
+                if (!File.Exists(video)) return "video file not found";
+                string dir = Path.GetDirectoryName(video), stem = Path.GetFileNameWithoutExtension(video), ext = Path.GetExtension(video).ToLowerInvariant();
+                var subs = new List<string>();
+                foreach (string f in Directory.GetFiles(subsDir ?? dir, "*.srt"))
+                    if (Path.GetFileName(f).StartsWith(stem + ".", StringComparison.OrdinalIgnoreCase)) subs.Add(f);
+                if (subs.Count == 0) return "no English subtitles exist for this video";
+                subs.Sort(); if (subs.Count > 3) subs.RemoveRange(3, subs.Count - 3);
+                var cut = new List<string>();
+                foreach (string f in subs) { string o = f + ".cut.srt"; if (CutSrt(f, o, start, end)) cut.Add(o); }
+                if (cut.Count == 0) { foreach (string f in subs) TryDel(f); return "none of the subtitles fall inside the clip"; }
+                string tmp = Path.Combine(dir, stem + ".subs-tmp" + ext);
+                string codec = ext == ".mp4" || ext == ".m4v" || ext == ".mov" ? "mov_text" : ext == ".webm" ? "webvtt" : "srt";
+                var a = new List<string> { "-y", "-v", "error", "-i", video };
+                foreach (string c in cut) { a.Add("-i"); a.Add(c); }
+                a.AddRange(new[] { "-map", "0" });
+                for (int i = 0; i < cut.Count; i++) { a.Add("-map"); a.Add((i + 1) + ":0"); }
+                a.AddRange(new[] { "-c", "copy", "-c:s", codec });
+                for (int i = 0; i < cut.Count; i++) { a.Add("-metadata:s:s:" + i); a.Add("language=eng"); }
+                a.Add(tmp);
+                int rc = RunFf(a.ToArray(), null);
+                if (rc == 0 && File.Exists(tmp) && new FileInfo(tmp).Length > 0)
+                {
+                    File.Delete(video); File.Move(tmp, video);
+                    foreach (string f in subs) TryDel(f); foreach (string c in cut) TryDel(c);
+                    return null;
+                }
+                TryDel(tmp); foreach (string c in cut) TryDel(c);
+                return "could not embed them (the .srt file(s) were kept next to the video)";
+            }
+            catch (Exception ex) { return ex.Message; }
+        }
+
+        // leftover clip folders (a cancelled clip keeps its download for Retry) are removed after 2 hours
+        public void CleanOldTemp()
+        {
+            string od = OutDir;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    if (!Directory.Exists(od)) return;
+                    foreach (string d in Directory.GetDirectories(od, ".dawnloader-tmp-*"))
+                        if (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(d) > TimeSpan.FromHours(2)) DeleteTmp(d);
+                }
+                catch { }
+            });
+        }
+
+        // ---------------- download history (skip what you already have)
+        HashSet<string> archiveCache; string archiveCacheFile; DateTime archiveCacheTime;
+        static string ArchiveFile(Opts o) { Directory.CreateDirectory(Platform.DataDir); return Path.Combine(Platform.DataDir, o.Video ? "archive-video.txt" : "archive-audio.txt"); }
+        HashSet<string> Archive(Opts o)
+        {
+            string f = ArchiveFile(o);
+            DateTime t = File.Exists(f) ? File.GetLastWriteTimeUtc(f) : DateTime.MinValue;
+            if (archiveCache != null && archiveCacheFile == f && archiveCacheTime == t) return archiveCache;
+            var h = new HashSet<string>();
+            try { if (File.Exists(f)) foreach (var l in File.ReadAllLines(f)) { var x = l.Trim(); if (x.Length > 0) h.Add(x); } } catch { }
+            archiveCache = h; archiveCacheFile = f; archiveCacheTime = t;
+            return h;
+        }
+        static string HistoryFile { get { return Path.Combine(Platform.DataDir, "history.txt"); } }
+        static void AddHistory(string key, string path)
+        {
+            try { File.AppendAllText(HistoryFile, key + "\t" + path + "\t" + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + Environment.NewLine); } catch { }
+        }
+        static string HistoryPath(string key)
+        {
+            string found = null;
+            try { if (File.Exists(HistoryFile)) foreach (var l in File.ReadAllLines(HistoryFile)) { var p = l.Split('\t'); if (p.Length >= 2 && p[0] == key) found = p[1]; } } catch { }
+            return found != null && File.Exists(found) ? found : null;
+        }
+
+        // ---------------- sign-in
+        static void CookieArgs(Opts o, List<string> a)
+        {
+            if (o.Cookies == "") return;
+            if (o.Cookies == "file")
+            {
+                // yt-dlp rewrites the cookie file it is given, so hand it a copy and keep the user's file untouched
+                try { string tmp = Path.Combine(Path.GetTempPath(), "ytd-cookies-copy.txt"); File.Copy(o.CookieFile, tmp, true); a.Add("--cookies"); a.Add(tmp); } catch { }
+                return;
+            }
+            a.Add("--cookies-from-browser"); a.Add(o.Cookies);
+        }
+    }
+}

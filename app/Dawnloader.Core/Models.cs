@@ -29,6 +29,9 @@ namespace Dawnloader.Core
         public List<Fmt> Formats;
         public int State;          // 0 waiting to check, 1 checking, 2 ready, 3 error
         public double Est = -1;
+        // what the window shows for this row (the engine keeps these up to date and raises Engine.Changed)
+        public string TitleText = "", LenText = "", SizeText = "", Tip = "";
+        public byte[] Thumb;              // small picture (JPEG/PNG bytes) once loaded
         public object Row;                // the window's row for this item (set by the UI)
         public bool Done;
         public string ThumbUrl;

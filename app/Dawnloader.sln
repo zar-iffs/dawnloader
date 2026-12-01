@@ -7,6 +7,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Dawnloader.Core", "Dawnload
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Dawnloader", "Dawnloader\Dawnloader.csproj", "{8D39ABDA-D426-4193-A695-D6F0E3C25C52}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EngineSmoke", "EngineSmoke\EngineSmoke.csproj", "{C1CC16E6-E1ED-4BB7-BEB8-C5E5497C798A}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -24,5 +26,9 @@ Global
 		{8D39ABDA-D426-4193-A695-D6F0E3C25C52}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{8D39ABDA-D426-4193-A695-D6F0E3C25C52}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{8D39ABDA-D426-4193-A695-D6F0E3C25C52}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C1CC16E6-E1ED-4BB7-BEB8-C5E5497C798A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C1CC16E6-E1ED-4BB7-BEB8-C5E5497C798A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C1CC16E6-E1ED-4BB7-BEB8-C5E5497C798A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C1CC16E6-E1ED-4BB7-BEB8-C5E5497C798A}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

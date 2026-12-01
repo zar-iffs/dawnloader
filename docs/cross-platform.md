@@ -15,7 +15,11 @@ No Mac or Linux test machine: Linux is tested in the sandbox, Mac only via the C
 
 ## Steps
 1. [done] Solution, Core with platform layer, proof window, packaging, CI.
-2. Engine: move the download logic out of `MainForm` (src/ytd.cs) into Core behind events
+2. [mostly done] Engine (`app/Dawnloader.Core/Engine.cs`, `EngineHelpers.cs`): link checking, queue, BuildArgs, aria2 + progress,
+   retries/fallbacks, clip cut (copy and exact) + subtitle cut, history, adult block, sign-in args. Verified headless with
+   `app/EngineSmoke` (real yt-dlp + aria2 + ffmpeg). STILL TO MOVE: Google Drive, browser-cookie export for Drive,
+   self-update, tool installer per OS, settings file.
+   (original note) Engine: move the download logic out of `MainForm` (src/ytd.cs) into Core behind events
    (item changed, status, log, progress) - fetch, queue, BuildArgs, progress parsing, retries, aria2,
    clip cut + subtitles, Google Drive, download history, cookies, self-update, tool installer per OS.
 3. Avalonia window to parity: header + tools line, paste box, Video/Audio options, list with thumbnails,
