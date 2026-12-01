@@ -25,6 +25,27 @@ namespace Dawnloader.Core
             return "other";
         }
 
+        // links worth catching from the clipboard: video sites and direct media files (never adult sites)
+        public static bool Catchable(string u)
+        {
+            if (Adult.Url(u)) return false;
+            if (KindOf(u) != "other") return true;
+            return Regex.IsMatch(u, @"^https?://([\w-]+\.)*(tiktok\.com|instagram\.com|facebook\.com|fb\.watch|x\.com|twitter\.com|vimeo\.com|dailymotion\.com|reddit\.com|redd\.it|twitch\.tv|soundcloud\.com|bilibili\.com|threads\.net|bsky\.app|pinterest\.com|streamable\.com|rumble\.com|kick\.com|9gag\.com|ted\.com|bandcamp\.com|mixcloud\.com)/", RegexOptions.IgnoreCase)
+                || Regex.IsMatch(u, @"\.(mp4|m4v|mkv|webm|mov|mp3|m4a|m3u8)([?#].*)?$", RegexOptions.IgnoreCase);
+        }
+
+        // video links found in any text (clipboard): cleaned, without trailing punctuation, no repeats
+        public static List<string> CatchableIn(string text)
+        {
+            var l = new List<string>();
+            foreach (Match m in Regex.Matches(text ?? "", @"https?://[^\s""'<>]+"))
+            {
+                string u = CleanUrl(m.Value.TrimEnd('.', ',', ')', ']'));
+                if (Catchable(u) && !l.Contains(u)) l.Add(u);
+            }
+            return l;
+        }
+
         public static bool InPlaylist(Item it) { return it.Kind == "youtube" && Regex.IsMatch(it.Url, @"[?&]list=[\w-]+") && !IsPurePlaylist(it.Url); }
         public static bool IsMix(string u) { return Regex.IsMatch(u, @"[?&]list=RD"); }
 

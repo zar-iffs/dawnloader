@@ -175,6 +175,39 @@ namespace Dawnloader.Core
         }
 
         // browsers whose sign-in yt-dlp can borrow (--cookies-from-browser); Safari only exists on a Mac, Edge rarely on Linux
+        // is this browser on this computer (its profile folder exists)? v: 1 Firefox, 2 Edge, 3 Chrome, 4 Brave, 6 Safari
+        public static bool BrowserFound(int v)
+        {
+            var dirs = new List<string>();
+            switch (Current)
+            {
+                case OS.Windows:
+                    string ad = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), la = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                    if (v == 1) dirs.Add(Path.Combine(ad, "Mozilla", "Firefox", "Profiles"));
+                    if (v == 2) dirs.Add(Path.Combine(la, "Microsoft", "Edge", "User Data"));
+                    if (v == 3) dirs.Add(Path.Combine(la, "Google", "Chrome", "User Data"));
+                    if (v == 4) dirs.Add(Path.Combine(la, "BraveSoftware", "Brave-Browser", "User Data"));
+                    break;
+                case OS.Mac:
+                    string sup = Path.Combine(Home, "Library", "Application Support");
+                    if (v == 1) dirs.Add(Path.Combine(sup, "Firefox", "Profiles"));
+                    if (v == 2) dirs.Add(Path.Combine(sup, "Microsoft Edge"));
+                    if (v == 3) dirs.Add(Path.Combine(sup, "Google", "Chrome"));
+                    if (v == 4) dirs.Add(Path.Combine(sup, "BraveSoftware", "Brave-Browser"));
+                    if (v == 6) return true;
+                    break;
+                default:
+                    string cfg = Path.Combine(Home, ".config");
+                    if (v == 1) { dirs.Add(Path.Combine(Home, ".mozilla", "firefox")); dirs.Add(Path.Combine(Home, "snap", "firefox", "common", ".mozilla", "firefox")); dirs.Add(Path.Combine(Home, ".var", "app", "org.mozilla.firefox", ".mozilla", "firefox")); }
+                    if (v == 2) dirs.Add(Path.Combine(cfg, "microsoft-edge"));
+                    if (v == 3) { dirs.Add(Path.Combine(cfg, "google-chrome")); dirs.Add(Path.Combine(cfg, "chromium")); }
+                    if (v == 4) dirs.Add(Path.Combine(cfg, "BraveSoftware", "Brave-Browser"));
+                    break;
+            }
+            foreach (var d in dirs) if (Directory.Exists(d)) return true;
+            return false;
+        }
+
         public static string[] CookieBrowsers
         {
             get

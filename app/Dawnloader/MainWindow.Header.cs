@@ -1,0 +1,239 @@
+// Header buttons (tools, skin, About), the supported-sites and Details windows, sign-in choices and the copied-link catcher.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net.Http;
+using System.Threading;
+using Avalonia.Controls;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using Dawnloader.Core;
+using Dawnloader.Ui;
+
+namespace Dawnloader
+{
+    public partial class MainWindow
+    {
+        ToolInstaller installer;
+        LogWindow logWindow;
+        bool closed;
+
+        // ---------------- skin
+        void ShowSkinMenu()
+        {
+            var m = new ContextMenu();
+            m.Items.Add(new MenuItem { Header = "Skin", IsEnabled = false, FontSize = Ty.Body });
+            foreach (var n in Skins.Names)
+            {
+                string name = n;
+                var mi = MenuItem((name == Skins.Cur.Name ? "✓  " : "     ") + name, () => ChangeSkin(name));
+                mi.IsEnabled = !busy; m.Items.Add(mi);
+            }
+            m.PlacementTarget = btnSkin; m.Placement = PlacementMode.BottomEdgeAlignedRight;
+            m.Open(btnSkin);
+        }
+
+        public void ChangeSkin(string name)
+        {
+            if (busy || name == Skins.Cur.Name) return;
+            Skins.Set(name); SaveSettings();
+            foreach (var r in list.All) r.InvalidateVisual();
+        }
+
+        // ---------------- About, sites, details
+        void ShowAbout() { var a = new AboutWindow { Busy = busy }; a.ShowDialog(this); }
+        void ShowSites() { new SitesWindow(Engine.YtDlp, Engine.YtDlpVersion).ShowDialog(this); }
+        void ShowLog()
+        {
+            if (logWindow == null)
+            {
+                logWindow = new LogWindow(logLines);
+                Action<string> add = s => logWindow.Add(s);
+                LogAdded += add;
+                logWindow.Closed += (s, e) => { LogAdded -= add; logWindow = null; };
+                logWindow.Show(this);
+            }
+            else logWindow.Activate();
+        }
+
+        // ---------------- helper tools
+        public string InstallPromptText(string why)
+        {
+            var todo = ToolInstaller.Missing(Engine); long mb = 0; var names = new List<string>();
+            foreach (var t in todo) { mb += t.SizeMB; if (!names.Contains(t.Name == "ffprobe" ? "ffmpeg" : t.Name)) names.Add(t.Name == "ffprobe" ? "ffmpeg" : t.Name); }
+            return why + "\n\nInstall them now?\n\n   " + string.Join(", ", names) + "   (about " + mb + " MB download)\n\n" +
+                "They are free, come from their official sites, and go into your own user folder - no admin rights needed. Takes a minute or two.";
+        }
+
+        async void AskInstall(string why)
+        {
+            if (closed || busy || (installer != null && installer.Running)) return;   // closed: the window went away before this question ran
+            if (ToolInstaller.Missing(Engine).Count == 0) return;
+            if (await AskWindow.Ask(this, "Dawnloader - first-time setup", InstallPromptText(why))) InstallTools();
+        }
+
+        void UpdateOrInstall()
+        {
+            if (busy) return;
+            if (ToolInstaller.Missing(Engine).Count > 0) InstallTools(); else UpdateYtDlp();
+        }
+
+        void InstallTools()
+        {
+            var todo = ToolInstaller.Missing(Engine); if (todo.Count == 0) { UpdateToolsLabel(); return; }
+            installer = new ToolInstaller(a => Dispatcher.UIThread.Post(a));
+            installer.Log += s => { logLines.Add(s); if (LogAdded != null) LogAdded(s); };
+            installer.Progress += (v, t) => { bar.Value = v; SetStatus(t, ""); };
+            SetBusy(true); bar.Value = 0;
+            logLines.Add("Installing tools into " + Platform.ToolsDir);
+            installer.Run(todo, InstallDone);
+        }
+
+        async void InstallDone(List<string> failed)
+        {
+            bool cancelled = false; foreach (var f in failed) if (f.EndsWith("cancelled")) cancelled = true;
+            SetBusy(false);
+            Engine.FindTools(AppContext.BaseDirectory); Engine.YtDlpVersion = "";
+            UpdateToolsLabel();
+            Engine.CheckVersion(age => UpdateToolsLabel());
+            if (cancelled) { SetStatus("Setup cancelled. Click 'Install missing tools' to try again.", "warn"); bar.Value = 0; return; }
+            if (failed.Count == 0 && Engine.YtDlp != null && Engine.Ffmpeg != null)
+            {
+                bar.Value = 1; SetStatus("✓ Tools installed - you're ready. Paste a link and press Download.", "ok");
+                Engine.AfterToolsInstalled();
+                return;
+            }
+            bar.Value = 0;
+            SetStatus("Some tools could not be installed - see Details.", "bad");
+            foreach (var f in failed) logLines.Add("INSTALL FAILED - " + f);
+            var hints = new List<string>();
+            foreach (var t in new[] { "yt-dlp", "ffmpeg", "deno" }) hints.Add("  " + Platform.InstallHint(t));
+            await new TextWindow("Dawnloader", new[] { "Setup could not finish:", string.Join("\n", failed),
+                "Check the internet connection and click 'Install missing tools' again.",
+                "Or install them yourself:\n" + string.Join("\n", hints) + "\nthen reopen this app." }).ShowDialog(this);
+        }
+
+        void UpdateYtDlp()
+        {
+            if (Engine.YtDlp == null || busy) return;
+            string ytp = Engine.YtDlp, exe; List<string> args;
+            if (Platform.IsWindows && ytp.IndexOf("WinGet", StringComparison.OrdinalIgnoreCase) >= 0)
+            { exe = "winget"; args = new List<string> { "upgrade", "--id", "yt-dlp.yt-dlp", "--accept-source-agreements", "--accept-package-agreements", "--disable-interactivity" }; }
+            else if (Platform.Current == OS.Mac && (ytp.Contains("/homebrew/") || ytp.Contains("/Cellar/") || ytp.StartsWith("/usr/local/bin")))
+            { exe = "brew"; args = new List<string> { "upgrade", "yt-dlp" }; }
+            else { exe = ytp; args = new List<string> { "-U" }; }
+            SetBusy(true); btnCancel.IsVisible = false; btnDownload.IsVisible = true; btnDownload.IsEnabled = false;
+            SetStatus("Updating yt-dlp...", ""); logLines.Add("> " + exe + " " + string.Join(" ", args));
+            var r = new Runner(a => Dispatcher.UIThread.Post(a));
+            var said = new System.Text.StringBuilder();
+            r.Line += s => { if (s.Trim().Length > 2) { logLines.Add(s); said.AppendLine(s); if (LogAdded != null) LogAdded(s); } };
+            r.Exited += code =>
+            {
+                SetBusy(false); btnDownload.IsEnabled = true;
+                string o = said.ToString();
+                if (code == 0) SetStatus("✓ yt-dlp is up to date.", "ok");
+                else if (code == -1978335189) SetStatus("✓ yt-dlp is already the newest version.", "ok");
+                else if (o.Contains("pip") || o.Contains("package manager")) SetStatus("This yt-dlp was installed by another program - update it there (see Details).", "warn");
+                else SetStatus("Update finished with code " + code + " - see Details.", "warn");
+                Engine.YtDlpVersion = "";
+                Engine.CheckVersion(age => UpdateToolsLabel());
+                Engine.AfterYtDlpUpdate(); UpdateSummary();
+            };
+            try { r.Start(exe, args, Engine.PathEnv); }
+            catch (Exception ex) { SetBusy(false); btnDownload.IsEnabled = true; SetStatus("Couldn't start the update: " + ex.Message, "bad"); }
+        }
+
+        // ---------------- sign-in
+        bool BrowserShown(int v) { return Platform.BrowserFound(v); }
+
+        async void PickCookiesFile()
+        {
+            try
+            {
+                var r = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+                {
+                    Title = "Pick a cookies.txt file (Netscape format)", AllowMultiple = false,
+                    FileTypeFilter = new[] { new FilePickerFileType("Cookies file") { Patterns = new[] { "*.txt" } }, FilePickerFileTypes.All }
+                });
+                string p = r != null && r.Count > 0 ? r[0].TryGetLocalPath() : null;
+                if (p != null) { cookiesFilePath = p; OptionsChanged(); }
+                else { loading = true; cbCookies.SelectedIndex = 0; loading = false; OptionsChanged(); }
+            }
+            catch (Exception ex) { SetStatus("Can't pick a file: " + ex.Message, "warn"); }
+        }
+
+        // ---------------- copied-link catcher
+        DispatcherTimer clipTimer; string lastClip; bool clipReading;
+        public bool CatchOn { get { return ckCatch.IsChecked == true; } set { ckCatch.IsChecked = value; } }
+
+        void StartClipboardWatch()
+        {
+            if (clipTimer == null) { clipTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) }; clipTimer.Tick += (s, e) => PollClipboard(); }
+            if (CatchOn) clipTimer.Start(); else clipTimer.Stop();
+        }
+
+        async void PollClipboard()
+        {
+            if (clipReading || Clipboard == null || !CatchOn) return;
+            clipReading = true;
+            try { string t = await Clipboard.GetTextAsync(); if (lastClip == null) lastClip = t ?? ""; else CatchText(t); }
+            catch { }
+            finally { clipReading = false; }
+        }
+
+        // the clipboard holds this text: add the video links in it
+        public void CatchText(string text)
+        {
+            if (!CatchOn || loading || text == null || text == lastClip) return;
+            lastClip = text;
+            if (text.Length > 64 * 1024) return;           // a whole document was copied, not a link
+            var have = Engine.UrlsIn(txtLinks.Text); var add = new List<string>();
+            foreach (var u in Engine.CatchableIn(text)) if (!have.Contains(u)) add.Add(u);
+            if (add.Count == 0) return;
+            string cur = (txtLinks.Text ?? "").TrimEnd();
+            txtLinks.Text = (cur.Length > 0 ? cur + "\n" : "") + string.Join("\n", add) + "\n";
+            txtLinks.CaretIndex = txtLinks.Text.Length;
+            FlushLinks();
+            if (!busy) SetStatus("Caught " + (add.Count == 1 ? "a link" : add.Count + " links") + " from the clipboard.", "ok");
+        }
+
+        // ---------------- site icons in the header (downloaded once, cached)
+        void LoadFavicons()
+        {
+            string dir = Path.Combine(Platform.DataDir, "icons");
+            var specs = new[] { "youtube|https://www.youtube.com/favicon.ico", "tiktok|https://www.tiktok.com/favicon.ico", "instagram|https://www.instagram.com/favicon.ico",
+                "facebook|https://www.facebook.com/favicon.ico", "x|https://x.com/favicon.ico", "drive|https://ssl.gstatic.com/images/branding/product/1x/drive_2020q4_32dp.png" };
+            for (int i = 0; i < specs.Length && i < sites.Sites.Count; i++)
+            {
+                var sp = specs[i].Split('|'); var site = sites.Sites[i];
+                string f = Path.Combine(dir, sp[0] + ".png");
+                ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    byte[] data = null;
+                    try { if (File.Exists(f) && (DateTime.Now - File.GetLastWriteTime(f)).TotalDays < 60) data = File.ReadAllBytes(f); } catch { }
+                    if (data == null)
+                        try
+                        {
+                            using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) })
+                            {
+                                http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 Dawnloader");
+                                data = http.GetByteArrayAsync(sp[1]).Result;
+                            }
+                        }
+                        catch { return; }
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        try
+                        {
+                            using (var ms = new MemoryStream(data)) site.Img = new Bitmap(ms);
+                            try { Directory.CreateDirectory(dir); if (!File.Exists(f) || (DateTime.Now - File.GetLastWriteTime(f)).TotalDays >= 60) site.Img.Save(f); } catch { }
+                            sites.InvalidateVisual();
+                        }
+                        catch { }
+                    });
+                });
+            }
+        }
+    }
+}

@@ -52,6 +52,14 @@ namespace Dawnloader
             txtLinks.TextChanged += (s, e) => { debounce.Stop(); debounce.Start(); };
 
             UpdateToolsLabel(); SyncClip();
+            ckCatch.IsCheckedChanged += (s, e) =>
+            {
+                if (loading) return;
+                lastClip = null; StartClipboardWatch();
+                SetStatus(CatchOn ? "Copy a video or Google Drive link anywhere - it will appear here automatically." : "Catching copied links is off.", "");
+            };
+            StartClipboardWatch();
+            LoadFavicons();
             Opened += (s, e) =>
             {
                 Engine.CheckVersion(age =>
@@ -62,6 +70,7 @@ namespace Dawnloader
                 Engine.CleanOldTemp();
                 if (Engine.YtDlp == null || Engine.Ffmpeg == null) Dispatcher.UIThread.Post(() => AskInstall("This app needs a few free helper tools before it can download."));
             };
+            Closed += (s, e) => { closed = true; if (clipTimer != null) clipTimer.Stop(); if (logWindow != null) logWindow.Close(); };
             Closing += (s, e) =>
             {
                 SaveSettings();
@@ -212,15 +221,5 @@ namespace Dawnloader
             catch (Exception ex) { SetStatus("Couldn't read the clipboard: " + ex.Message, "warn"); }
         }
 
-        // ---------------- filled in by plan tasks 5 and 6
-        ToolInstaller installer;
-        bool BrowserShown(int v) { return true; }
-        void AskInstall(string why) { SetStatus(why, "warn"); }
-        void ShowSites() { }
-        void ShowSkinMenu() { }
-        void ShowAbout() { }
-        void UpdateOrInstall() { }
-        void ShowLog() { }
-        void PickCookiesFile() { }
     }
 }

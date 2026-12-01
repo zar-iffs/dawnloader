@@ -182,6 +182,20 @@ namespace Dawnloader.Core
             else StartDownloads(new List<Item> { it });
         }
 
+        // after yt-dlp was updated: rows whose fix-it button said "Update yt-dlp" are checked again
+        public void AfterYtDlpUpdate()
+        {
+            foreach (var it in Items) if (it.Action == "update") { if (it.State == 3) ResetItem(it); else { it.Action = ""; Recompute(it); } }
+            FetchNext();
+        }
+
+        // tools were installed: links that failed for lack of them are checked again
+        public void AfterToolsInstalled()
+        {
+            foreach (var it in Items) if (it.State == 3 && it.Error != "adult") ResetItem(it);
+            FetchNext();
+        }
+
         // "Download again": ignore the download history for this link
         public void DownloadAgain(Item it)
         {
