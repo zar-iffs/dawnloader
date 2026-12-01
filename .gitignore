@@ -8,3 +8,4 @@ tools/bin/
 app/**/bin/
 app/**/obj/
 releases/new/
+.superpowers/
