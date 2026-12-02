@@ -61,10 +61,17 @@ namespace Dawnloader
             zoomSetting = percent <= 0 ? 0 : Math.Max(70, Math.Min(150, percent));
             RefreshZoom(); SaveSettings();
         }
-        void RefreshZoom()
+        // the automatic text size follows the window's real height, so a window the system made shorter than asked never cuts the top and bottom off
+        protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+        {
+            base.OnPropertyChanged(change);
+            if (change.Property == ClientSizeProperty && zoomHost != null && zoomSetting == 0 && IsVisible && WindowState == WindowState.Normal) RefreshZoom(((Size)change.NewValue).Height);
+        }
+
+        void RefreshZoom(double realHeight = double.NaN)
         {
             // the window height as asked for (the real one is applied a moment later); a maximized window reports its real height
-            double hh = WindowState == WindowState.Normal && !double.IsNaN(Height) ? Height : ClientSize.Height;
+            double hh = !double.IsNaN(realHeight) && realHeight > 0 ? realHeight : WindowState == WindowState.Normal && !double.IsNaN(Height) ? Height : ClientSize.Height;
             ZoomPercent = zoomSetting == 0 ? AutoZoom(hh) : zoomSetting;
             double s = ZoomPercent / 100.0;
             zoomHost.LayoutTransform = new Avalonia.Media.ScaleTransform(s, s);
@@ -110,7 +117,14 @@ namespace Dawnloader
             minW = Math.Min(920, w); minH = Math.Min(780, h);
         }
 
-        void FitToScreen()
+        // where a window of this size (pixels) goes to sit in the middle of a work area, and never outside it
+        public static PixelPoint CenterIn(PixelRect wa, int pw, int ph)
+        {
+            int x = wa.X + (wa.Width - pw) / 2, y = wa.Y + (wa.Height - ph) / 2;
+            return new PixelPoint(Math.Max(wa.X, Math.Min(x, wa.Right - pw)), Math.Max(wa.Y, Math.Min(y, wa.Bottom - ph)));
+        }
+
+        void FitToScreen(bool center = false)
         {
             try
             {
@@ -119,14 +133,19 @@ namespace Dawnloader
                 var wa = sc.WorkingArea; double w, h, mw, mh;
                 FitToScreen(wa.Width / s - side, wa.Height / s - chrome, out w, out h, out mw, out mh);
                 fitW = wa.Width / s - side - 12; fitH = wa.Height / s - chrome - 12;   // the most a window may ask for on this screen
+                bool resized = Width > w || Height > h;
                 if (Width > w) Width = w;
                 if (Height > h) Height = h;
                 RefreshZoom();
-                int pw = (int)Math.Round((Width + side) * s), ph = (int)Math.Round((Height + chrome) * s);   // keep the whole window on the screen
-                int x = Math.Max(wa.X, Math.Min(Position.X, wa.Right - pw)), y = Math.Max(wa.Y, Math.Min(Position.Y, wa.Bottom - ph));
-                if (x != Position.X || y != Position.Y) Position = new PixelPoint(x, y);
+                // the real size of the window now (the system may have made it smaller than asked, or the minimum larger)
+                double cw = Math.Max(Width, MinWidth), chh = Math.Max(Height, MinHeight);
+                int pw = (int)Math.Round((cw + side) * s), ph = (int)Math.Round((chh + chrome) * s);   // keep the whole window on the screen
+                var target = CenterIn(wa, pw, ph);
+                bool outside = Position.X < wa.X || Position.Y < wa.Y || Position.X + pw > wa.Right || Position.Y + ph > wa.Bottom;
+                if (center && (resized || outside || Position.X != target.X || Position.Y != target.Y)) Position = target;       // first show: in the middle of the screen
+                else if (!center && outside) Position = new PixelPoint(Math.Max(wa.X, Math.Min(Position.X, wa.Right - pw)), Math.Max(wa.Y, Math.Min(Position.Y, wa.Bottom - ph)));
             }
-            catch { }
+            catch (Exception ex) { Console.Error.WriteLine("Window fit: " + ex.Message); }
         }
         public IReadOnlyList<ChoiceRow.Choice> SignInChoices { get { return cbCookies.Items; } }
         public bool SplitChapters { get { return ckChapters.IsChecked == true; } set { ckChapters.IsChecked = value; } }

@@ -1,9 +1,9 @@
 **Dawnloader** - paste links, pick quality, click Download. One free, open-source app for **Windows, Linux and Mac**.
 
 ## Downloads (pick yours)
-- **Windows**: `Dawnloader-2026.12.6-windows.zip` - unzip, run `Dawnloader.exe`
-- **Linux (x64)**: `Dawnloader-2026.12.6-linux-x64.tar.gz` - extract, run `Dawnloader/Dawnloader`
-- **Mac**: `Dawnloader-2026.12.6-mac-arm64.zip` (Apple silicon) or `-mac-x64.zip` (Intel) - unzip, right-click Dawnloader > Open the first time
+- **Windows**: `Dawnloader-2026.12.7-windows.zip` - unzip, run `Dawnloader.exe`
+- **Linux (x64)**: `Dawnloader-2026.12.7-linux-x64.tar.gz` - extract, run `Dawnloader/Dawnloader`
+- **Mac**: `Dawnloader-2026.12.7-mac-arm64.zip` (Apple silicon) or `-mac-x64.zip` (Intel) - unzip, right-click Dawnloader > Open the first time
 
 On first start the app offers to download its helper tools (yt-dlp, ffmpeg, deno, aria2) into your user folder. No admin rights needed.
 
@@ -27,9 +27,12 @@ On first start the app offers to download its helper tools (yt-dlp, ffmpeg, deno
 - **Updates**: About > Check for updates > Update now works on Windows and Linux. On Mac, download the new version yourself. Nothing is checked or downloaded in the background.
 - Linux is x64 only. The Mac apps have not been tested on a real Mac yet.
 
-## New in 2026.12.6
-- **Choose which chapters to download.** For a video with chapters, click the chapters button on its row, tick the ones you want and save. Only those are kept, as separate files in a folder. The whole video is still fetched first.
-- Split chapters for video too (2026.12.5), and the list now shows the right chapter count.
+## New in 2026.12.7
+- **One progress and one time left per video.** The picture and the sound used to restart the time left when the second file began. Now both count together, weighted by size.
+- **Splitting shows its progress:** "Splitting chapters 4 of 26", with a time left once a few are done.
+- **The window opens in the middle of the screen and nothing is cut off at the top or bottom.** On some laptops the first window was a little too tall until you maximised it.
+- About: "Check for updates" and "OK" now sit on one tidy row.
+- Earlier: choose which chapters to download (2026.12.6); split chapters for video (2026.12.5).
 - Earlier in 2026.12.4: text size (palette button, or Ctrl + / Ctrl - / Ctrl 0) with a smaller automatic size on short screens, and updates only when you ask.
 - If you are on 2026.12.1 or 2026.12.2, install this version by hand once; after that Update now works.
 

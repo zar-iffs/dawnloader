@@ -51,11 +51,16 @@ namespace Dawnloader.Ui
 
         protected TextBlock Plain(string text, Color c) { return new TextBlock { Text = text, FontSize = Ty.Body, Foreground = new SolidColorBrush(c) }; }
 
-        protected FlatButton OkButton(string text = "OK")
+        // the OK button at the bottom right; a control given as `left` shares its row, so both sit on one line at the same height
+        protected FlatButton OkButton(string text = "OK", Control left = null)
         {
-            var ok = new FlatButton(text, "", 0) { Width = 110, Height = 38, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 6, 0, 0) };
+            var ok = new FlatButton(text, "", 0) { Width = 110, Height = 38, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
             ok.Click += () => Close();
-            Body.Children.Add(ok); return ok;
+            var row = new Grid { Margin = new Thickness(0, 6, 0, 0) };
+            row.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star)); row.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+            if (left != null) { left.HorizontalAlignment = HorizontalAlignment.Left; left.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(left); }
+            Grid.SetColumn(ok, 1); row.Children.Add(ok);
+            Body.Children.Add(row); return ok;
         }
     }
 
@@ -116,8 +121,7 @@ namespace Dawnloader.Ui
             row2.Children.Add(Link("Source code", () => Platform.OpenUrl("https://github.com/" + AppInfo.Repo)));
             Body.Children.Add(row2);
             var msg = Para("", Ty.Small, false, k.Muted, 6); msg.MinHeight = 34;
-            var upd = new FlatButton("Check for updates", "refresh", 1) { Width = 190, Height = 38, HorizontalAlignment = HorizontalAlignment.Left };
-            Body.Children.Add(upd);
+            var upd = new FlatButton("Check for updates", "refresh", 1) { Width = 190, Height = 38 };
             string url = null; UpdateInfo offer = null; string selfExe = null;
             Action<string, Color> say = (t, c) => { msg.Text = t; msg.Foreground = new SolidColorBrush(c); };
             Action<UpdateInfo> toDownloadPage = r => { url = r.Url; offer = null; upd.Text = "Download it"; };
@@ -147,7 +151,7 @@ namespace Dawnloader.Ui
                 else if (r.Newer) { upd.IsEnabled = true; toDownloadPage(r); say("Version " + r.Latest + " is available (you have " + AppInfo.Version + "). Download it, then replace this app with it.", k.Ok); }
                 else { upd.IsEnabled = true; say("You have the latest version (" + AppInfo.Version + ").", k.Ok); }
             };
-            OkButton();
+            OkButton("OK", upd);
         }
 
         public static string[] TermsText()

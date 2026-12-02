@@ -495,6 +495,8 @@ namespace Dawnloader.Core
             }
             if (it.Kind == "drive") { StartDrive(it); return; }
             saw403 = false; sawBot = false; lastErr = null; plIdx = 0; plCount = 0; lastDest = null; plSkipped = 0; chapterFiles.Clear(); chapterNos.Clear(); splitFulls.Clear();
+            prog.Reset(plCount > 0 ? -1 : it.Est, 1); destSeen = 0; splitTotal = 0; splitWatch = null;
+            splitExpected = it.ChapterSel != null || (Options().SplitChapters && it.Chapters > 1 && !it.HasClip);
             SetItemStatus(it, attempt > 0 ? "Retrying (" + attempt + "/" + Fallbacks.Length + ")..." : "Starting...", "run");
             var args = BuildArgs(it, Options(), extractorArgs);
             var sb = new StringBuilder(); foreach (var x in args) sb.Append(Runner.Quote(x)).Append(' ');
@@ -570,17 +572,23 @@ namespace Dawnloader.Core
             lastRowTick = now; return true;
         }
 
+        readonly DlProgress prog = new DlProgress(); int destSeen, splitTotal; bool splitExpected; Stopwatch splitWatch;
+        double DlShare { get { return splitExpected ? 0.85 : 1.0; } }   // when chapters are cut afterwards, the last part of the bar is for that
+
         void OnDlLine(Item it, string line)
         {
             Match ar = Regex.Match(line, @"\[#\w+\s+([^/\s]+)/([^(\s]+)\((\d+)%\)\s+CN:(\d+)\s+DL:(\S+?)(?:\s+ETA:(\w+))?\]");
             if (ar.Success)
             {
                 int pc = int.Parse(ar.Groups[3].Value); string eta = ar.Groups[6].Value, spd = ar.Groups[5].Value + "/s";
+                prog.Sample(pc, Fmtx.ParseSize(ar.Groups[2].Value), Fmtx.ParseSize(ar.Groups[5].Value));
+                if (prog.EtaSeconds >= 0) eta = Fmtx.Eta(prog.EtaSeconds); else if (eta != "") eta = Regex.Replace(eta, @"(\d)([hms])", "$1$2 ").Trim();
+                int shown = (int)Math.Round(prog.Fraction * 100);
                 string pl = plCount > 0 ? " (" + plIdx + "/" + plCount + ")" : "";
                 if (RowDue(pc >= 100))
-                    SetItemStatus(it, (it.FastClip ? "Full video " : "Downloading ") + pc + "%" + pl + (eta != "" ? "  ·  " + eta + " left" : ""), "run");
-                double frac = plCount > 0 ? ((plIdx - 1) + pc / 100.0) / plCount : pc / 100.0;
-                Bar((dlIndex + frac) / queue.Count);
+                    SetItemStatus(it, (it.FastClip ? "Full video " : "Downloading ") + shown + "%" + pl + (eta != "" ? "  ·  " + eta + " left" : ""), "run");
+                double frac = plCount > 0 ? ((plIdx - 1) + prog.Fraction) / plCount : prog.Fraction;
+                Bar((dlIndex + frac * DlShare) / queue.Count);
                 Say("Downloading " + (dlIndex + 1) + " of " + queue.Count + ": " + it.Title + "  ·  " + spd + "  ·  " + ar.Groups[4].Value + " connections" + (eta != "" ? "  ·  " + eta + " left" : ""), "");
                 return;
             }
@@ -590,20 +598,29 @@ namespace Dawnloader.Core
             {
                 double pct = double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
                 Match sp = Regex.Match(m.Groups[2].Value, @"at\s+(\S+)\s+ETA\s+(\S+)");
-                string extra = sp.Success ? "  ·  " + sp.Groups[1].Value + "  ·  " + sp.Groups[2].Value + " left" : "";
+                Match of = Regex.Match(m.Groups[2].Value, @"of\s+~?\s*(\S+)");
+                prog.Sample(pct, of.Success ? Fmtx.ParseSize(of.Groups[1].Value) : 0, sp.Success ? Fmtx.ParseSize(sp.Groups[1].Value) : 0);
+                string eta = prog.EtaSeconds >= 0 ? Fmtx.Eta(prog.EtaSeconds) : sp.Success && Regex.IsMatch(sp.Groups[2].Value, @"\d") ? sp.Groups[2].Value : "";
+                string extra = (sp.Success ? "  ·  " + sp.Groups[1].Value : "") + (eta != "" ? "  ·  " + eta + " left" : "");
                 string pl = plCount > 0 ? " (" + plIdx + "/" + plCount + ")" : "";
-                string rowEta = sp.Success && Regex.IsMatch(sp.Groups[2].Value, @"\d") ? "  ·  " + sp.Groups[2].Value + " left" : "";
-                if (RowDue(pct >= 100)) SetItemStatus(it, (it.FastClip ? "Full video " : "Downloading ") + (int)pct + "%" + pl + rowEta, "run");
-                double frac = plCount > 0 ? ((plIdx - 1) + pct / 100.0) / plCount : pct / 100.0;
-                Bar((dlIndex + frac) / queue.Count);
+                string rowEta = eta != "" ? "  ·  " + eta + " left" : "";
+                if (RowDue(pct >= 100)) SetItemStatus(it, (it.FastClip ? "Full video " : "Downloading ") + (int)Math.Round(prog.Fraction * 100) + "%" + pl + rowEta, "run");
+                double frac = plCount > 0 ? ((plIdx - 1) + prog.Fraction) / plCount : prog.Fraction;
+                Bar((dlIndex + frac * DlShare) / queue.Count);
                 Say("Downloading " + (dlIndex + 1) + " of " + queue.Count + ": " + it.Title + extra, "");
                 return;
             }
             L(line);
             Match pm = Regex.Match(line, @"^\[download\] Downloading item (\d+) of (\d+)");
-            if (pm.Success) { plIdx = int.Parse(pm.Groups[1].Value); plCount = int.Parse(pm.Groups[2].Value); }
+            if (pm.Success) { plIdx = int.Parse(pm.Groups[1].Value); plCount = int.Parse(pm.Groups[2].Value); prog.Reset(-1, 1); destSeen = 0; }
+            var fm = Regex.Match(line, @"^\[info\] .+: Downloading \d+ format\(s\): (\S+)");
+            if (fm.Success) prog.PartsTotal = Math.Max(1, fm.Groups[1].Value.Split('+').Length);
             var dm = Regex.Match(line, @"^\[(?:download|ExtractAudio|VideoConvertor|FixupM3u8)\] Destination: (.+)$");
-            if (dm.Success) lastDest = dm.Groups[1].Value.Trim();
+            if (dm.Success)
+            {
+                lastDest = dm.Groups[1].Value.Trim();
+                if (line.StartsWith("[download] ") && !Regex.IsMatch(lastDest, @"\.(vtt|srt|ass|lrc|ttml|srv\d|json3|webp|jpe?g|png)$", RegexOptions.IgnoreCase) && ++destSeen > 1) prog.NextPart();   // the next file of the same video
+            }
             dm = Regex.Match(line, @"^\[Merger\] Merging formats into ""(.+)""$"); if (dm.Success) lastDest = dm.Groups[1].Value;
             dm = Regex.Match(line, @"^\[download\] (.+) has already been downloaded$"); if (dm.Success) lastDest = dm.Groups[1].Value;
             if (Regex.IsMatch(line, @"^\[download\] .+ has already been recorded in the archive")) plSkipped++;
@@ -613,7 +630,17 @@ namespace Dawnloader.Core
                 string cf = cm.Groups[2].Value.Trim(); chapterFiles.Add(Path.IsPathRooted(cf) ? cf : Path.Combine(OutDir, cf)); chapterNos.Add(int.Parse(cm.Groups[1].Value));
                 if (lastDest != null) splitFulls.Add(Path.IsPathRooted(lastDest) ? lastDest : Path.Combine(OutDir, lastDest));
             }
-            if (line.StartsWith("[SplitChapters]") && !cm.Success) SetItemStatus(it, "Splitting into chapters...", "run");
+            var sm = Regex.Match(line, @"^\[SplitChapters\] Splitting video by chapters; (\d+) chapters found");
+            if (sm.Success) { splitTotal = int.Parse(sm.Groups[1].Value); splitWatch = Stopwatch.StartNew(); }
+            if (cm.Success && splitTotal > 0)   // a chapter starts being cut: n - 1 are done
+            {
+                int n = int.Parse(cm.Groups[1].Value), cutDone = n - 1; string left = "";
+                if (cutDone >= 3 && splitWatch != null) left = "  ·  " + Fmtx.Eta(splitWatch.Elapsed.TotalSeconds / cutDone * (splitTotal - cutDone)) + " left";
+                SetItemStatus(it, "Splitting chapters " + n + " of " + splitTotal + left, "run");
+                Bar((dlIndex + DlShare + (1 - DlShare) * cutDone / splitTotal) / queue.Count);
+                Say("Downloading " + (dlIndex + 1) + " of " + queue.Count + ": " + it.Title + "  ·  splitting chapters " + n + " of " + splitTotal + left, "");
+            }
+            else if (line.StartsWith("[SplitChapters]") && !cm.Success) SetItemStatus(it, "Splitting into chapters...", "run");
             if (line.StartsWith("[Merger]")) SetItemStatus(it, "Joining video + audio...", "run");
             else if (line.StartsWith("[ExtractAudio]")) SetItemStatus(it, "Converting to " + Options().AFmt.ToUpperInvariant() + "...", "run");
             else if (line.StartsWith("[EmbedThumbnail]") || line.StartsWith("[Metadata]")) SetItemStatus(it, "Adding cover + tags...", "run");

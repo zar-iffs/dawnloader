@@ -45,7 +45,7 @@ namespace Dawnloader
 
         public MainWindow()
         {
-            Title = "Dawnloader"; FontFamily = Ty.Family; Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Dawnloader/Assets/icon.png"))); Width = W; Height = H; MinWidth = 920; MinHeight = 780;
+            Title = "Dawnloader"; FontFamily = Ty.Family; Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Dawnloader/Assets/icon.png"))); Width = W; Height = H; MinWidth = 920; MinHeight = 780; WindowStartupLocation = WindowStartupLocation.CenterScreen;
             settings = Settings.Load();
             Skins.Set(string.IsNullOrEmpty(settings.Skin) ? Skins.Default : settings.Skin);
             Build();

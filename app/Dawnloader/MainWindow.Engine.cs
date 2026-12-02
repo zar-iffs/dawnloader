@@ -62,7 +62,9 @@ namespace Dawnloader
             LoadFavicons();
             Opened += (s, e) =>
             {
-                FitToScreen(); RefreshZoom();   // (when no screen is known FitToScreen does nothing, so the size is set here too)
+                FitToScreen(true); RefreshZoom();   // (when no screen is known FitToScreen does nothing, so the size is set here too)
+                // once the window has its real size and frame, fit and centre it once more, so nothing is cut off the first time it is shown
+                Dispatcher.UIThread.Post(() => { if (!closed) { FitToScreen(true); RefreshZoom(); } }, DispatcherPriority.Background);
                 Engine.CheckVersion(age =>
                 {
                     if (age > 30) SetStatus("yt-dlp is " + age + " days old - click Update yt-dlp (top right) to avoid download errors.", "warn");

@@ -14,6 +14,24 @@ namespace Dawnloader.Core
             if (b >= 1e3) return (b / 1024.0).ToString("0", CultureInfo.InvariantCulture) + " KB";
             return ((int)b) + " B";
         }
+        // "1.2GiB", "345KiB", "~ 1.20GiB", "5.00MiB/s", "0B" -> bytes; 0 if it isn't a size
+        public static double ParseSize(string s)
+        {
+            if (string.IsNullOrWhiteSpace(s)) return 0;
+            var m = System.Text.RegularExpressions.Regex.Match(s, @"([\d.]+)\s*([KMGT]?)(i?)B", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (!m.Success) return 0;
+            double v; if (!double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out v)) return 0;
+            string unit = m.Groups[2].Value.ToUpperInvariant(); int p = unit == "" ? 0 : "KMGT".IndexOf(unit[0]) + 1;
+            return v * Math.Pow(m.Groups[3].Value != "" ? 1024 : 1000, p);
+        }
+        // seconds -> "45 s", "7 min", "1 h 05 min"
+        public static string Eta(double sec)
+        {
+            if (sec < 0) return "";
+            if (sec < 90) return Math.Max(1, (int)Math.Round(sec)) + " s";
+            if (sec < 3600) return (int)Math.Round(sec / 60) + " min";
+            int m = (int)Math.Round(sec / 60); return (m / 60) + " h " + (m % 60).ToString("00") + " min";
+        }
         // "1:30", "1:02:03", "2m5s", "45" -> seconds; -1 if it isn't a time
         public static double ParseTime(string s)
         {

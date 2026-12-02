@@ -13,8 +13,8 @@
     <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
     <!-- identical on every build (a SignPath requirement); keep Version in step with AppInfo.Version -->
     <Product>Dawnloader</Product>
-    <Version>2026.12.6</Version>
-    <InformationalVersion>2026.12.6</InformationalVersion>
+    <Version>2026.12.7</Version>
+    <InformationalVersion>2026.12.7</InformationalVersion>
     <Company>zar-iffs</Company>
   </PropertyGroup>
   <ItemGroup>
