@@ -95,7 +95,7 @@ namespace Dawnloader.Ui
             }
         }
 
-        public AboutWindow(bool busy = false, Func<bool> restart = null) : base("About Dawnloader", 500)
+        public AboutWindow(bool busy = false, Func<bool> restart = null, Settings settings = null) : base("About Dawnloader", 500)
         {
             var k = Skins.Cur; Busy = busy;
             var top = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Margin = new Thickness(0, 2, 0, 18) };
@@ -120,6 +120,13 @@ namespace Dawnloader.Ui
             row2.Children.Add(Plain("·", k.Muted));
             row2.Children.Add(Link("Source code", () => Platform.OpenUrl("https://github.com/" + AppInfo.Repo)));
             Body.Children.Add(row2);
+            if (settings != null)
+            {
+                var auto = new CheckBox { Content = "Tell me about new versions when Dawnloader starts", IsChecked = settings.AutoUpdateCheck, FontSize = Ty.Small, Foreground = new SolidColorBrush(k.Text), Margin = new Thickness(0, 0, 0, 6) };
+                ToolTip.SetTip(auto, "Once a day at start, Dawnloader asks GitHub for the newest version number. Nothing is downloaded until you click Update now.");
+                auto.IsCheckedChanged += (s, e) => { settings.AutoUpdateCheck = auto.IsChecked == true; settings.Save(); };
+                Body.Children.Add(auto);
+            }
             var msg = Para("", Ty.Small, false, k.Muted, 6); msg.MinHeight = 34;
             var upd = new FlatButton("Check for updates", "refresh", 1) { Width = 190, Height = 38 };
             string url = null; UpdateInfo offer = null; string selfExe = null;
@@ -170,7 +177,7 @@ namespace Dawnloader.Ui
                 "# Privacy",
                 "Dawnloader has no account, no ads and no tracking. It does not collect or send any information about you.",
                 "# What it connects to",
-                "Only the sites of the links you add (to check, preview and download them), those sites' icons for the header, and the official download pages of the helper tools when you install or update them. Only when you click 'Check for updates' in About, Dawnloader asks this project's GitHub page for the newest version number; if there is a newer one, 'Update now' downloads it from GitHub and replaces the app.",
+                "Only the sites of the links you add (to check, preview and download them), those sites' icons for the header, and the official download pages of the helper tools when you install or update them. Once a day when it starts (you can turn this off in About), and when you click 'Check for updates', Dawnloader asks this project's GitHub page for the newest version number. Nothing is downloaded unless you click 'Update now', which downloads the new version from GitHub and replaces the app.",
                 "# Sign-in",
                 "If you pick a browser under Sign in with, the login saved in that browser is used on this computer and sent only to the site you are downloading from. A temporary copy is kept in your temp folder and deleted when Dawnloader closes.",
                 "# Files on your computer",

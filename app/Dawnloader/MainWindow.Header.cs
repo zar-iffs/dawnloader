@@ -106,7 +106,24 @@ namespace Dawnloader
         }
 
         // ---------------- About, sites, details
-        void ShowAbout() { var a = new AboutWindow(busy, () => RestartToUpdate()); a.ShowDialog(this); }
+        void ShowAbout() { var a = new AboutWindow(busy, () => RestartToUpdate(), settings); a.ShowDialog(this); }
+
+        // once a day at start: only the version number is fetched; a newer version is announced, never downloaded
+        async void StartUpdateCheck()
+        {
+            if (Environment.GetEnvironmentVariable("DAWNLOADER_NO_UPDATE_CHECK") == "1") return;   // set by the tests
+            if (!settings.AutoUpdateCheck) return;
+            string today = DateTime.Now.ToString("yyyy-MM-dd");
+            if (settings.LastUpdateCheck == today) return;
+            await System.Threading.Tasks.Task.Delay(Environment.GetEnvironmentVariable("DAWNLOADER_UPDATE_API") != null ? 200 : 4000);
+            if (closed) return;
+            var r = await Updates.Check();
+            if (closed || r.Error != null) return;
+            settings.LastUpdateCheck = today; settings.Save();
+            if (!r.Newer) return;
+            ToolTip.SetTip(btnAbout, "Version " + r.Latest + " is available - click to update");
+            if (!busy) SetStatus("Version " + r.Latest + " is available (you have " + AppInfo.Version + "). Open About (the i button) to update.", "ok");
+        }
 
         // ---------------- updating Dawnloader itself (Windows and Linux): look at start, download quietly, install when the app closes
         public const int MaxPasteLinks = 2000;   // more than this makes the list crawl; a normal playlist is far smaller
@@ -158,8 +175,19 @@ namespace Dawnloader
         ShutdownWindow shutdownWin; DispatcherTimer shutdownTimer; int shutdownLeft;
         const int ShutdownSeconds = 60;
 
+        // a pop-up when a run ends and the window is not in front (long podcasts: you went to do something else)
+        public bool? AwayOverride;   // tests
+        bool Away { get { return AwayOverride ?? (!IsActive || WindowState == WindowState.Minimized); } }
+        void NotifyFinished(int ok, int failed, bool cancelled)
+        {
+            if (cancelled || closed || ok + failed == 0 || !Away) return;
+            string body = (ok > 0 ? ok + " saved" : "") + (ok > 0 && failed > 0 ? ", " : "") + (failed > 0 ? failed + " failed" : "");
+            Platform.Notify(failed == 0 ? "Downloads finished" : "Downloads finished with problems", body + (failed > 0 ? " - open Dawnloader for details." : "."));
+        }
+
         void OnFinished(int ok, int failed, int waiting, bool cancelled)
         {
+            NotifyFinished(ok, failed, cancelled);
             if (closed || !ShutdownWhenDone || shutdownWin != null) return;
             if (cancelled) { SetStatus("Cancelled - not shutting down.", "warn"); return; }
             if (failed > 0) { SetStatus("Not shutting down - " + failed + " failed. Click Details for the reason.", "bad"); return; }

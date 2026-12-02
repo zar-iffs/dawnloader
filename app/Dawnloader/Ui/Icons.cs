@@ -52,6 +52,9 @@ namespace Dawnloader.Ui
                     g.DrawLine(new Pen(br, 3.2 * k), P(9.5, 5.2), P(19.5, 3.2));
                     g.DrawEllipse(br, null, R(3.5, 14.2, 7, 5.6)); g.DrawEllipse(br, null, R(13.5, 12.2, 7, 5.6));
                     break;
+                case "pause":
+                    g.DrawRectangle(br, null, R(6.5, 5, 4, 14), 1.2 * k, 1.2 * k); g.DrawRectangle(br, null, R(13.5, 5, 4, 14), 1.2 * k, 1.2 * k);
+                    break;
                 case "stop":
                     g.DrawRectangle(br, null, R(6, 6, 12, 12), 2.2 * k, 2.2 * k);
                     break;

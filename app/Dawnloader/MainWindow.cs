@@ -23,7 +23,7 @@ namespace Dawnloader
         AnchorCanvas root, footer;
         ScaleHost zoomHost;
         HeaderPanel header; SiteStrip sites; TextBlock lblTitle, lblTools;
-        FlatButton btnUpdate, btnSkin, btnAbout, btnDownload, btnCancel, btnLog, btnPaste, btnClear, btnOpen, btnBrowse, btnWhole;
+        FlatButton btnUpdate, btnSkin, btnAbout, btnDownload, btnCancel, btnPause, btnRetry, btnLog, btnPaste, btnClear, btnOpen, btnBrowse, btnWhole;
         Bar bar; TextBlock lblStatus, lblSummary;
         Card cLinks, cOpts, cQueue;
         TextBox txtLinks, txtOut, tClipS, tClipE;
@@ -55,6 +55,7 @@ namespace Dawnloader
             loading = true; LoadSettings(); loading = false;
             ApplyMode();
             Init();   // MainWindow.Engine.cs
+            InitDrop();
         }
 
         // ---------------- small builders
@@ -147,8 +148,14 @@ namespace Dawnloader
             btnCancel = Btn("Cancel", "stop", 2, Ty.Big); btnCancel.IsVisible = false;
             footer.Put(btnCancel, dx, 14, dw, 54, Anchor.TopRight);
             btnDownload.Click += () => StartDownloads(); btnCancel.Click += () => CancelAll();
+            btnPause = Btn("Resume", "pause", 1); btnRetry = Btn("Retry failed", "refresh", 1);
+            double pw = Math.Max(btnPause.PreferredWidth(32), btnRetry.PreferredWidth(32)), px = dx - 12 - pw;
+            footer.Put(btnPause, px, 36, pw, 32, Anchor.TopRight); footer.Put(btnRetry, px, 36, pw, 32, Anchor.TopRight);
+            btnPause.Text = "Pause"; btnPause.IsVisible = false; btnRetry.IsVisible = false;
+            ToolTip.SetTip(btnPause, "Pause the download - Resume carries on where it stopped"); ToolTip.SetTip(btnRetry, "Download again the links that failed or were cancelled");
+            btnPause.Click += () => PauseOrResume(); btnRetry.Click += () => RetryFailed();
             btnLog = Btn("Details", "log", 4, Ty.Body, false);
-            double lw = btnLog.PreferredWidth(32), lx = dx - 12 - lw;
+            double lw = btnLog.PreferredWidth(32), lx = px - 8 - lw;
             footer.Put(btnLog, lx, 36, lw, 32, Anchor.TopRight);
             btnLog.Click += () => ShowLog();
             bar = footer.Put(new Bar(), M, 22, dx - 24 - M, 8, Anchor.TopLR);
@@ -271,6 +278,7 @@ namespace Dawnloader
             list.RowIcon += RowIcon; list.RowPill += r => DoAction(r.Item); list.RowMenu += ShowRowMenu;
             list.RowDouble += r => { if (r.Item.DonePath != null && File.Exists(r.Item.DonePath)) ShowInFolder(r.Item.DonePath); else OpenFolder(); };
             RowView.Busy = () => busy;
+            RowView.CanStop = it => Engine != null && Engine.CanStop(it);
         }
 
         void PlaceTools()

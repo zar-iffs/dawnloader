@@ -48,12 +48,14 @@ namespace Dawnloader.Ui
         public event Action<RowView, string, Rect> IconClicked;   // icon name, where it is (for a menu under it)
         public event Action<RowView> PillClicked;
         public static Func<bool> Busy = () => false;
+        public static Func<Item, bool> CanStop = it => false;
         string hotIcon; bool hotPill;
 
         // icons at the right end of the row, left to right. "Show in folder" always shows; the rest on hover or when selected.
         public List<string> IconNames()
         {
             var l = new List<string>(); var it = Item; bool free = !Busy();
+            if (CanStop(it)) l.Add("stop");
             if (free && Engine.InPlaylist(it)) l.Add("list");
             if (free && Engine.Chaptered(it)) l.Add("chapters");
             if (free && Engine.Clippable(it)) l.Add("cut");
@@ -70,6 +72,7 @@ namespace Dawnloader.Ui
                 case "chapters": return it.ChapterSel != null ? "Chapters: keeping " + it.ChapterSel.Count + " of " + it.Chapters + " (click to change)" : "Choose which chapters to download (" + it.Chapters + " chapters)";
                 case "cut": return it.HasClip ? "Change the clip (" + Clock(it.ClipStart) + " - " + Clock(it.ClipEnd) + ")" : "Download only a part (clip)";
                 case "refresh": return "Download again";
+                case "stop": return "Stop this one (the others carry on)";
                 case "folder": return "Show in folder";
                 case "clear": return "Remove from list";
             }

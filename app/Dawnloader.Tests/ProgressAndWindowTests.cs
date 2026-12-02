@@ -172,7 +172,7 @@ namespace Dawnloader.Tests
                 w.SetLinksText("https://www.youtube.com/watch?v=chapz1abcd"); w.FlushLinks();
                 Assert.True(Fake.Wait(() => w.Engine.Items[0].State == 2, 30));
                 var it = w.Engine.Items[0]; var seen = new ConcurrentQueue<string>(); w.Engine.Changed += i => seen.Enqueue(i.Status ?? "");
-                w.Engine.SetChapters(it, new[] { 2 });
+                w.SplitChapters = true;   // every chapter: the whole file comes down and is cut here
                 w.ClickDownload();
                 Assert.True(Fake.Wait(() => it.Done || (it.Status ?? "").StartsWith("Failed"), 60), it.Status);
                 Assert.Contains(seen, s => System.Text.RegularExpressions.Regex.IsMatch(s, @"^Splitting chapters \d of 3"));

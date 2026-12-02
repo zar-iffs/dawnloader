@@ -177,6 +177,31 @@ namespace Dawnloader.Core
             string exe; string[] args; ShutdownCommand(Current, out exe, out args);
             if (!Start(exe, args) && Current == OS.Linux) Start("shutdown", new[] { "-h", "now" });
         }
+        // a system pop-up ("Downloads finished"). Windows: a toast shown through PowerShell; Mac: osascript; Linux: notify-send when installed.
+        public static Action<string, string> NotifyHook;   // tests see the message instead
+        public static void Notify(string title, string body)
+        {
+            if (NotifyHook != null) { NotifyHook(title, body); return; }
+            try
+            {
+                if (IsWindows)
+                {
+                    Func<string, string> q = t => "'" + (t ?? "").Replace("'", "''") + "'";
+                    string ps = "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null;" +
+                        "$t = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02);" +
+                        "$x = $t.GetElementsByTagName('text'); $x.Item(0).AppendChild($t.CreateTextNode(" + q(title) + ")) > $null; $x.Item(1).AppendChild($t.CreateTextNode(" + q(body) + ")) > $null;" +
+                        "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show([Windows.UI.Notifications.ToastNotification]::new($t))";
+                    string enc = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(ps));
+                    var psi = new ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true };
+                    foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", enc }) psi.ArgumentList.Add(a);
+                    Process.Start(psi);
+                }
+                else if (Current == OS.Mac) Start("osascript", new[] { "-e", "display notification \"" + (body ?? "").Replace("\"", "'") + "\" with title \"" + (title ?? "").Replace("\"", "'") + "\"" });
+                else Start("notify-send", new[] { "-a", "Dawnloader", title ?? "", body ?? "" });
+            }
+            catch { }
+        }
+
         public static string FileUri(string path)
         {
             var sb = new System.Text.StringBuilder("file://");

@@ -17,6 +17,7 @@ namespace Dawnloader
         Settings settings;
         DispatcherTimer debounce;
         readonly List<string> logLines = new List<string>();
+        public IReadOnlyList<string> LogLines { get { return logLines; } }
         string cookiesFilePath = "";
 
         public Engine Engine { get; private set; }
@@ -37,12 +38,13 @@ namespace Dawnloader
             Engine = new Engine(a => Dispatcher.UIThread.Post(a));
             Engine.Options = GetOpts;
             Engine.OutDirSource = () => txtOut.Text;
-            Engine.Changed += it => { var r = it.Row as RowView; if (r != null) r.Refresh(); UpdateSummary(); };
+            Engine.Changed += it => { var r = it.Row as RowView; if (r != null) r.Refresh(); UpdateSummary(); SyncQueueButtons(); };
             Engine.ListChanged += () => { list.Sync(Engine.Items); UpdateSummary(); };
             Engine.Log += s => { logLines.Add(s); if (logLines.Count > 5000) logLines.RemoveRange(0, 1000); if (LogAdded != null) LogAdded(s); };
             Engine.Status += (t, k) => SetStatus(t, k);
             Engine.Progress += v => bar.Value = v;
             Engine.BusyChanged += SetBusy;
+            Engine.PauseChanged += SyncQueueButtons;
             Engine.NeedTools += why => AskInstall(why);
             Engine.FindTools(AppContext.BaseDirectory);
             Engine.OptionsChanged();   // remembers the starting sign-in choice
@@ -65,6 +67,7 @@ namespace Dawnloader
                 FitToScreen(true); RefreshZoom();   // (when no screen is known FitToScreen does nothing, so the size is set here too)
                 // once the window has its real size and frame, fit and centre it once more, so nothing is cut off the first time it is shown
                 Dispatcher.UIThread.Post(() => { if (!closed) { FitToScreen(true); RefreshZoom(); } }, DispatcherPriority.Background);
+                StartUpdateCheck();
                 Engine.CheckVersion(age =>
                 {
                     if (age > 30) SetStatus("yt-dlp is " + age + " days old - click Update yt-dlp (top right) to avoid download errors.", "warn");
@@ -157,7 +160,7 @@ namespace Dawnloader
             tVideo.IsEnabled = !b; tAudio.IsEnabled = !b;
             foreach (Control c in new Control[] { cbQuality, cbContainer, cbAFmt, cbABr, ckSubs, ckChapters, ckThumb, cbCookies, txtOut, btnBrowse }) c.IsEnabled = !b;
             if (!b) ApplyMode();
-            SyncClip();
+            SyncClip(); SyncQueueButtons();
             foreach (var r in list.All) r.InvalidateVisual();
         }
 
@@ -167,6 +170,27 @@ namespace Dawnloader
             Engine.StartDownloads();
             if (Engine.Items.Count == 0) txtLinks.Focus();
         }
+
+        // Pause / Resume while downloading; "Retry failed" once a run is over and something failed
+        void SyncQueueButtons()
+        {
+            if (Engine == null || btnPause == null) return;
+            btnPause.IsVisible = busy;
+            btnPause.IsEnabled = Engine.Paused || Engine.CanPause;
+            btnPause.Text = Engine.Paused ? "Resume" : "Pause"; btnPause.IconName = Engine.Paused ? "play" : "pause"; btnPause.InvalidateVisual();
+            btnRetry.IsVisible = !busy && Engine.FailedItems().Count > 0;
+        }
+        void PauseOrResume()
+        {
+            if (Engine.Paused) Engine.Resume(); else Engine.Pause();
+            SyncQueueButtons();
+        }
+        void RetryFailed() { FlushLinks(); Engine.RetryFailed(); UpdateSummary(); SyncQueueButtons(); }
+        public bool PauseVisible { get { return btnPause.IsVisible; } }
+        public string PauseText { get { return btnPause.Text; } }
+        public void ClickPause() { PauseOrResume(); }
+        public bool RetryFailedVisible { get { SyncQueueButtons(); return btnRetry.IsVisible; } }
+        public void ClickRetryFailed() { RetryFailed(); }
 
         void CancelAll()
         {

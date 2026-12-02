@@ -23,6 +23,7 @@ namespace Dawnloader.Tests
         {
             if (tools == FakeBin && !File.Exists(Path.Combine(FakeBin, "yt-dlp"))) throw new Exception("sandbox fake yt-dlp missing: " + FakeBin);
             Environment.SetEnvironmentVariable("DAWNLOADER_TOOL_PATH", tools);
+            Environment.SetEnvironmentVariable("DAWNLOADER_NO_UPDATE_CHECK", "1");   // tests that want the start check turn it back on
             string data = NewDir("data");
             Environment.SetEnvironmentVariable("XDG_DATA_HOME", data);
             return data;

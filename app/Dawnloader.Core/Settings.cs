@@ -13,6 +13,8 @@ namespace Dawnloader.Core
         public string CookieFile = "";
         public bool Subs, Thumb = true, Catch, SplitChapters;
         public string Skin = "";
+        public bool AutoUpdateCheck = true;   // at start, at most once a day, ask GitHub for the newest version number (never downloads by itself)
+        public string LastUpdateCheck = "";   // yyyy-MM-dd of the last start check
         public int Zoom;   // window size in percent; 0 = automatic (smaller on a short screen)
         // "Exact" clip cutting is deliberately NOT stored: it starts off every run
 
@@ -23,7 +25,7 @@ namespace Dawnloader.Core
             yield return Path.Combine(Platform.DataDir, "settings.txt");                 // the name the early previews used
             yield return Path.Combine(AppContext.BaseDirectory, "dawnloader-settings.txt");   // classic, when unpacked in the same folder
         }
-        static readonly HashSet<string> Known = new HashSet<string> { "OutDir", "Mode", "Quality", "Container", "AFmt", "ABr", "Cookies", "CookieFile", "Subs", "Thumb", "Catch", "Skin", "Zoom", "Chapters" };
+        static readonly HashSet<string> Known = new HashSet<string> { "OutDir", "Mode", "Quality", "Container", "AFmt", "ABr", "Cookies", "CookieFile", "Subs", "Thumb", "Catch", "Skin", "Zoom", "Chapters", "UpdateCheck", "LastUpdateCheck" };
         Dictionary<string, string> other = new Dictionary<string, string>();   // keys another version wrote: kept when we save
 
         public static Settings Load(string path = null)
@@ -45,6 +47,8 @@ namespace Dawnloader.Core
             if (d.TryGetValue("Skin", out v)) s.Skin = v;
             int z; if (d.TryGetValue("Zoom", out v) && int.TryParse(v, out z) && z >= 70 && z <= 150) s.Zoom = z;
             s.SplitChapters = d.TryGetValue("Chapters", out v) && v == "1";
+            s.AutoUpdateCheck = !d.TryGetValue("UpdateCheck", out v) || v != "0";
+            if (d.TryGetValue("LastUpdateCheck", out v)) s.LastUpdateCheck = v;
             return s;
         }
 
@@ -61,7 +65,8 @@ namespace Dawnloader.Core
                 string p = path ?? FilePath; Directory.CreateDirectory(Path.GetDirectoryName(p));
                 var lines = new List<string> {
                     "OutDir=" + OutDir, "Mode=" + (Audio ? "Audio" : "Video"), "Quality=" + Quality, "Container=" + Container, "AFmt=" + AFmt, "ABr=" + ABr,
-                    "Cookies=" + Cookies, "CookieFile=" + CookieFile, "Subs=" + (Subs ? 1 : 0), "Thumb=" + (Thumb ? 1 : 0), "Catch=" + (Catch ? 1 : 0), "Skin=" + Skin, "Zoom=" + Zoom, "Chapters=" + (SplitChapters ? 1 : 0) };
+                    "Cookies=" + Cookies, "CookieFile=" + CookieFile, "Subs=" + (Subs ? 1 : 0), "Thumb=" + (Thumb ? 1 : 0), "Catch=" + (Catch ? 1 : 0), "Skin=" + Skin, "Zoom=" + Zoom, "Chapters=" + (SplitChapters ? 1 : 0),
+                    "UpdateCheck=" + (AutoUpdateCheck ? 1 : 0), "LastUpdateCheck=" + LastUpdateCheck };
                 foreach (var kv in other) lines.Add(kv.Key + "=" + kv.Value);
                 string tmp = p + "." + Environment.ProcessId + ".tmp";   // write beside it, then swap in: a crash never leaves half a file
                 try { File.WriteAllLines(tmp, lines); File.Move(tmp, p, true); }

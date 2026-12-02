@@ -40,6 +40,7 @@ namespace Dawnloader.Core
         public long ProbeSize = -1; public bool Probed;
         public bool UseCookies;
         public string Extractor = "", Site = "";
+        public bool NoSections;           // fetching only the chosen chapters failed for this one: download the whole video and cut it here
         public bool NoAria;               // the fast multi-connection download (aria2) failed for this one: use yt-dlp's own downloader
         public bool NoSubs;               // subtitles failed (site limit): this one is downloaded without them
         public bool FastClip; public string TmpDir = "";   // clip: whole video is downloaded to TmpDir first, then cut

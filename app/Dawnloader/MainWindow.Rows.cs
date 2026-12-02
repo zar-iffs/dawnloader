@@ -167,6 +167,7 @@ namespace Dawnloader
                 case "folder": ShowInFolder(it.DonePath); break;
                 case "refresh": Engine.DownloadAgain(it); UpdateSummary(); break;
                 case "clear": RemoveLink(it); break;
+                case "stop": Engine.StopItem(it); break;
                 case "list":
                     {
                         list.Select(row);

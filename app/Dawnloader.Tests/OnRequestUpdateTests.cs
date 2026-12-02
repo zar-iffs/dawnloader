@@ -11,7 +11,7 @@ using Xunit;
 
 namespace Dawnloader.Tests
 {
-    // updates happen only when the person asks: About > Check for updates > Update now
+    // an update is installed only when the person asks: About > Update now (a start check only tells them)
     public class OnRequestUpdateTests
     {
         static string FakeExe(string content) { string p = Path.Combine(Fake.NewDir("exe"), "Dawnloader.exe"); File.WriteAllText(p, content); return p; }
@@ -43,19 +43,24 @@ namespace Dawnloader.Tests
             }
         }
 
+        // at start Dawnloader asks GitHub for the newest version number (at most once a day) and only says so: nothing is downloaded until Update now
         [AvaloniaFact]
-        public void StartingTheAppDoesNotLookForUpdatesOrDownloadAnything()
+        public void StartingTheAppOnlyAsksForTheVersionNumberAndNeverDownloads()
         {
             using (var w = new Web())
             {
-                Fake.Setup(Fake.NewDir("notools"));
-                int hits = 0; w.OnHit = p => hits++;
-                w.Files["/api"] = Encoding.UTF8.GetBytes("{\"tag_name\":\"v2999.1.1\",\"html_url\":\"x\"," + Asset("2999.1.1", w.Base) + "}"); Serve(w, "NEW");
+                Fake.Setup(Fake.NewDir("notools")); Environment.SetEnvironmentVariable("DAWNLOADER_NO_UPDATE_CHECK", null);
+                var hits = new System.Collections.Concurrent.ConcurrentQueue<string>(); w.OnHit = p => hits.Enqueue(p);
+                w.Files["/api"] = Encoding.UTF8.GetBytes("[{\"tag_name\":\"v2999.1.1\",\"html_url\":\"x\"," + Asset("2999.1.1", w.Base) + "}]"); Serve(w, "NEW");
                 string exe = FakeExe("old"); Env(exe, w.Base + "/api");
                 try
                 {
                     var win = new MainWindow(); win.Show();
-                    Assert.False(Fake.Wait(() => hits > 0 || File.Exists(exe + ".new"), 3));
+                    Assert.True(Fake.Wait(() => win.StatusText.Contains("2999.1.1"), 15), win.StatusText);
+                    Assert.Contains("About", win.StatusText);
+                    Fake.Wait(() => false, 1);
+                    Assert.Equal(new[] { "/api" }, hits.ToArray());
+                    Assert.False(File.Exists(exe + ".new"));
                     win.Close();
                     Assert.Equal("old", File.ReadAllText(exe));
                 }
@@ -64,12 +69,39 @@ namespace Dawnloader.Tests
         }
 
         [AvaloniaFact]
-        public void AboutHasNoAutomaticUpdateSwitch()
+        public void TheStartCheckRunsAtMostOnceADayAndCanBeTurnedOff()
+        {
+            using (var w = new Web())
+            {
+                Fake.Setup(Fake.NewDir("notools")); Environment.SetEnvironmentVariable("DAWNLOADER_NO_UPDATE_CHECK", null);
+                int hits = 0; w.OnHit = p => System.Threading.Interlocked.Increment(ref hits);
+                w.Files["/api"] = Encoding.UTF8.GetBytes("[{\"tag_name\":\"v2000.1.1\",\"html_url\":\"x\"}]");
+                Env(FakeExe("old"), w.Base + "/api");
+                try
+                {
+                    var a = new MainWindow(); a.Show();
+                    Assert.True(Fake.Wait(() => hits == 1, 15)); a.Close();
+                    var b = new MainWindow(); b.Show();                       // the same day: not again
+                    Assert.False(Fake.Wait(() => hits > 1, 3)); b.Close();
+                    var st = Settings.Load(); st.LastUpdateCheck = ""; st.AutoUpdateCheck = false; st.Save();
+                    var c = new MainWindow(); c.Show();                       // turned off in About: never
+                    Assert.False(Fake.Wait(() => hits > 1, 3)); c.Close();
+                }
+                finally { EnvOff(); }
+            }
+        }
+
+        [AvaloniaFact]
+        public void AboutHasASwitchForTheStartCheck()
         {
             Fake.Setup(Fake.NewDir("notools"));
-            var a = new AboutWindow(); a.Show();
-            Assert.Empty(a.GetVisualDescendants().OfType<CheckBox>());
+            var st = Settings.Load(); Assert.True(st.AutoUpdateCheck);
+            var a = new AboutWindow(false, null, st); a.Show();
+            var box = a.GetVisualDescendants().OfType<CheckBox>().Single();
+            Assert.True(box.IsChecked); Assert.Contains("start", (box.Content ?? "").ToString());
+            box.IsChecked = false;
             a.Close();
+            Assert.False(Settings.Load().AutoUpdateCheck);
         }
 
         [AvaloniaFact]
