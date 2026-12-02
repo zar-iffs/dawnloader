@@ -32,6 +32,7 @@ No Mac or Linux test machine: Linux is tested in the sandbox, Mac only via the C
    swaps the program and restarts; nothing is checked or downloaded unless asked; the check reads the releases list so pre-releases
    are seen; Mac stays manual, no checksum yet);
    skins Crimson, Midnight, Glass (the default), Ocean, Forest; brand = sunrise mark + lowercase "dawnloader" in Outfit.
+   Chapter split (`Opts.SplitChapters`, setting `Chapters`) works in audio and video mode via `--split-chapters`.
    Text size: `MainWindow.SetZoom` (80-125 %, Automatic = smaller when the window is under 800 px high; Ctrl +/-/0; setting `Zoom`) scales the whole window through a `LayoutTransformControl`, so the layout gets more room when smaller.
    Text everywhere uses one explicit font (`Ty.Family`, Inter); the window shrinks to fit short screens (`MainWindow.FitToScreen`);
    sign-in buttons show the real browser logos (`Assets/Browsers`, MIT licence file beside them).

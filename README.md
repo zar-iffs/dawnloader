@@ -25,7 +25,7 @@ No installer and no PowerShell. On first start the app offers to download its he
 - **Paste links** (or turn on "Catch copied links") and see each title, length and estimated size before downloading. Playlists and Google Drive files and folders (including private ones) work too.
 - **Video or audio only:** quality up to 4K, MP4 / MKV / WEBM, or MP3 / M4A / OPUS / FLAC / WAV / original audio.
 - **Clip a part:** drag the handles or type start and end times; instant, or frame-exact with "Exact".
-- **Split into chapters** (audio): a podcast or long mix with chapters becomes one file per chapter, in a folder.
+- **Split chapters** (audio or video): a podcast or long mix with chapters becomes one file per chapter, in a folder. Video chapters are cut without re-encoding, so a chapter can start a second or two early.
 - English subtitles, cover art and title tags, skips what you already downloaded, one-click fixes in the list (Update yt-dlp, Use Firefox sign-in, Retry).
 - **Sign in with your browser's saved login** only when a link needs it (private or age-restricted videos).
 - **Shut down when finished:** a 60-second countdown with Cancel; skipped if anything failed.

@@ -1,9 +1,9 @@
 **Dawnloader** - paste links, pick quality, click Download. One free, open-source app for **Windows, Linux and Mac**.
 
 ## Downloads (pick yours)
-- **Windows**: `Dawnloader-2026.12.4-windows.zip` - unzip, run `Dawnloader.exe`
-- **Linux (x64)**: `Dawnloader-2026.12.4-linux-x64.tar.gz` - extract, run `Dawnloader/Dawnloader`
-- **Mac**: `Dawnloader-2026.12.4-mac-arm64.zip` (Apple silicon) or `-mac-x64.zip` (Intel) - unzip, right-click Dawnloader > Open the first time
+- **Windows**: `Dawnloader-2026.12.5-windows.zip` - unzip, run `Dawnloader.exe`
+- **Linux (x64)**: `Dawnloader-2026.12.5-linux-x64.tar.gz` - extract, run `Dawnloader/Dawnloader`
+- **Mac**: `Dawnloader-2026.12.5-mac-arm64.zip` (Apple silicon) or `-mac-x64.zip` (Intel) - unzip, right-click Dawnloader > Open the first time
 
 On first start the app offers to download its helper tools (yt-dlp, ffmpeg, deno, aria2) into your user folder. No admin rights needed.
 
@@ -13,7 +13,7 @@ On first start the app offers to download its helper tools (yt-dlp, ffmpeg, deno
 - **Check before you download**: every link is listed with its length and estimated size first. Playlists are supported.
 - **Clip a part**: trim a video to just the part you want.
 - **Extras**: English subtitles, cover art and title tags, a link catcher that picks up links as you copy them, sign-in using your browser's login for private or age-restricted videos, five skins, adjustable text size.
-- **Podcasts**: split a long audio file into one file per chapter.
+- **Podcasts**: split a long audio or video file into one file per chapter, in a folder named after it. Video chapters are cut without re-encoding, so a chapter can start a second or two early.
 - **Shut down when finished**: 60-second countdown with Cancel; skipped if anything failed.
 - **Private**: no account, no ads, no tracking. It contacts only the sites of your links, plus GitHub when you install helper tools or click Check for updates.
 
@@ -27,9 +27,10 @@ On first start the app offers to download its helper tools (yt-dlp, ffmpeg, deno
 - **Updates**: About > Check for updates > Update now works on Windows and Linux. On Mac, download the new version yourself. Nothing is checked or downloaded in the background.
 - Linux is x64 only. The Mac apps have not been tested on a real Mac yet.
 
-## New in 2026.12.4
-- **Text size**: palette button, or Ctrl + / Ctrl - / Ctrl 0. On a short laptop screen the window now starts smaller by itself, so the file list is no longer squeezed.
-- Updates only when you ask (nothing automatic), and the update check now also sees pre-releases.
+## New in 2026.12.5
+- **Split chapters now works for video too** (video podcasts), not only audio.
+- Fixed: the list said "no chapters, one file" even for audio with chapters (the download itself was already right).
+- Earlier in 2026.12.4: text size (palette button, or Ctrl + / Ctrl - / Ctrl 0) with a smaller automatic size on short screens, and updates only when you ask.
 - If you are on 2026.12.1 or 2026.12.2, install this version by hand once; after that Update now works.
 
 The classic PowerShell version keeps working and updating as before. Please report problems as issues.

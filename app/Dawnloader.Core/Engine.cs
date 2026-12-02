@@ -225,7 +225,7 @@ namespace Dawnloader.Core
             else
             {
                 a.Add("--no-playlist");
-                a.Add("--print"); a.Add("%(.{id,title,channel,uploader,duration,extractor_key,playlist_count,thumbnail,webpage_url_domain,age_limit})j");
+                a.Add("--print"); a.Add("%(.{id,title,channel,uploader,duration,extractor_key,playlist_count,thumbnail,webpage_url_domain,age_limit,chapters})j");
                 a.Add("--print"); a.Add("%(formats.:.{format_id,ext,vcodec,acodec,width,height,tbr,abr,filesize,filesize_approx,protocol,url})j");
             }
             a.Add("--"); a.Add(url);
@@ -386,7 +386,7 @@ namespace Dawnloader.Core
                 extra += " · clip " + Clock(it.ClipStart) + "-" + Clock(it.ClipEnd);
             }
             else if (!it.IsPlaylist) it.LenText = Fmtx.Dur(it.Duration);
-            if (!o.Video && o.SplitChapters && !it.IsPlaylist && !it.HasClip) extra += it.Chapters > 0 ? " · " + it.Chapters + " chapters" : " · no chapters, one file";
+            if (o.SplitChapters && !it.IsPlaylist && !it.HasClip) extra += it.Chapters > 0 ? " · " + it.Chapters + " chapters" : " · no chapters, one file";
             if (it.IsPlaylist && it.Count > 0 && it.PlHave > 0 && !it.ForceAgain)
             {
                 int fresh = Math.Max(0, it.Count - it.PlHave);
@@ -529,11 +529,11 @@ namespace Dawnloader.Core
                 if (o.AFmt != "best") { a.Add("--audio-format"); a.Add(o.AFmt); }
                 if (o.AFmt == "mp3" || o.AFmt == "m4a" || o.AFmt == "opus") { a.Add("--audio-quality"); a.Add(o.ABr); }
                 if (o.AFmt == "wav") thumbOk = false;
-                if (o.SplitChapters && clipTag == "")   // podcasts and long mixes: one file per chapter, in a folder named after the video
-                {
-                    a.Add("--split-chapters"); a.Add("-o");
-                    a.Add((it.IsPlaylist ? "chapter:%(playlist_title|Single videos).80B/" : "chapter:") + "%(title).90B/%(section_number)02d - %(section_title).80B.%(ext)s");
-                }
+            }
+            if (o.SplitChapters && clipTag == "")   // podcasts and long mixes, audio or video: one file per chapter, in a folder named after the video
+            {
+                a.Add("--split-chapters"); a.Add("-o");
+                a.Add((it.IsPlaylist ? "chapter:%(playlist_title|Single videos).80B/" : "chapter:") + "%(title).90B/%(section_number)02d - %(section_title).80B.%(ext)s");
             }
             if (thumbOk) a.Add("--embed-thumbnail");
             if (o.Thumb) a.Add("--embed-metadata");

@@ -27,6 +27,7 @@ namespace Dawnloader
         Bar bar; TextBlock lblStatus, lblSummary;
         Card cLinks, cOpts, cQueue;
         TextBox txtLinks, txtOut, tClipS, tClipE;
+        double vidChapX, vidThumbX, audThumbX; bool optionsRowReady;
         CheckBox ckCatch, ckSubs, ckThumb, ckExact, ckChapters, ckShutdown;
         Tile tVideo, tAudio;
         ComboBox cbQuality, cbContainer, cbAFmt, cbABr;
@@ -195,11 +196,14 @@ namespace Dawnloader
             lblAudioHint = Hint(); AudioRow.Put(lblAudioHint, 2, rh, LW - 2, hh, Anchor.TopLR);
             double my = oy + rh + hh + 2;
             var pMore = cOpts.Put(new AnchorCanvas { DesignWidth = LW, DesignHeight = 28 }, M, my, LW, 28);
-            ckChapters = Check("Split into chapters");   // audio mode: takes the place of the subtitle box
+            ckChapters = Check("Split chapters");   // both modes (a video podcast has chapters too)
             ckSubs = Check("English subtitles"); ckThumb = Check("Cover art + title tags"); ckThumb.IsChecked = true;
             ToolTip.SetTip(ckChapters, "For podcasts and long mixes that have chapters: saves one file per chapter in a folder named after the video,\ninstead of one long file. A video without chapters is saved as one file as usual.");
-            double thumbX = Math.Max(Math.Ceiling(Pref(ckSubs).Width), Math.Ceiling(Pref(ckChapters).Width)) + 22;
-            Row(pMore, 0, 0, 28, ckSubs); Row(pMore, 0, 0, 28, ckChapters); Row(pMore, thumbX, 0, 28, ckThumb);
+            // video: subtitles, chapters, cover art in a row; audio: chapters, cover art (the subtitle box is hidden, so the others move left)
+            double subsW = Math.Ceiling(Pref(ckSubs).Width), chapW = Math.Ceiling(Pref(ckChapters).Width), gap = 16;
+            vidChapX = subsW + gap; vidThumbX = vidChapX + chapW + gap; audThumbX = chapW + gap;
+            Row(pMore, 0, 0, 28, ckSubs); Row(pMore, vidChapX, 0, 28, ckChapters); Row(pMore, vidThumbX, 0, 28, ckThumb);
+            optionsRowReady = true;
             double sy = my + 28 + 4;
             var pSign = cOpts.Put(new AnchorCanvas { DesignWidth = LW, DesignHeight = 34 }, M, sy, LW, 34);
             cookieInfo = new IconView { Icon = "info", Width = 22, Height = 22, Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Help) };
@@ -354,8 +358,13 @@ namespace Dawnloader
         {
             bool v = tVideo.IsChecked;
             VideoRow.IsVisible = v; AudioRow.IsVisible = !v;
-            ckSubs.IsVisible = v; ckChapters.IsVisible = !v;
-            ckSubs.IsEnabled = v && !busy; ckChapters.IsEnabled = !v && !busy; ckThumb.IsEnabled = !busy;
+            ckSubs.IsVisible = v;
+            ckSubs.IsEnabled = v && !busy; ckChapters.IsEnabled = !busy; ckThumb.IsEnabled = !busy;
+            if (optionsRowReady)
+            {
+                var cb = AnchorCanvas.BoxOf(ckChapters); AnchorCanvas.Move(ckChapters, v ? vidChapX : 0, cb.Y, cb.Width, cb.Height);
+                var tb = AnchorCanvas.BoxOf(ckThumb); AnchorCanvas.Move(ckThumb, v ? vidThumbX : audThumbX, tb.Y, tb.Width, tb.Height);
+            }
             string f = AFmt;
             cbABr.IsEnabled = !busy && (f == "mp3" || f == "m4a" || f == "opus");
             string hint;
