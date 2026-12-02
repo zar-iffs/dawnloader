@@ -3949,6 +3949,10 @@ namespace YTD
                     l.LinkClicked += (a, b) => act(); return l;
                 };
                 Action<string> open = url => { try { Process.Start(url); } catch { } };
+                para("There is a new Dawnloader", T.BodyBold, T.Text);
+                para("A new version for Windows, Linux and Mac is now available as a free download. This classic version keeps working as it is.", T.Body, T.Text);
+                Row(d, M, y, T.P(24), link("Get the new Dawnloader", () => open(GitHubUrl + "/dawnloader/releases")));
+                y += T.P(34);
                 Row(d, M, y, T.P(24), L("Made by", T.Body, T.Muted), -4, link("zar-iffs on GitHub", () => open(GitHubUrl)));
                 y += T.P(30);
                 Row(d, M, y, T.P(24), link("Terms of use", ShowTerms), 6, L("\u00B7", T.Body, T.Muted), 6, link("Privacy", ShowPrivacy), 6, L("\u00B7", T.Body, T.Muted), 6, link("Source code", () => open(GitHubUrl + "/dawnloader")));
@@ -4011,7 +4015,7 @@ namespace YTD
                 d.ShowDialog(this);
             }
         }
-        const string AppVersion = "2026.12.1";
+        const string AppVersion = "2026.12.2";
         const string GitHubUrl = "https://github.com/zar-iffs";
 
         void ShowTerms()
