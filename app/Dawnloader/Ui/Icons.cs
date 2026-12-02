@@ -1,4 +1,4 @@
-// Line icons on a 24x24 grid, shape for shape the same as the Windows app (src/ytd.cs Icons).
+// Line icons on a 24x24 grid, shape for shape the same as the Windows app (the original PowerShell version, since removed from the repo Icons).
 using System;
 using Avalonia;
 using Avalonia.Controls;

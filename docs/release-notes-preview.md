@@ -36,6 +36,6 @@ On first start the app offers to download its helper tools (yt-dlp, ffmpeg, deno
 - Earlier in 2026.12.4: text size (palette button, or Ctrl + / Ctrl - / Ctrl 0) with a smaller automatic size on short screens, and updates only when you ask.
 - If you are on 2026.12.1 or 2026.12.2, install this version by hand once; after that Update now works.
 
-The classic PowerShell version keeps working and updating as before. Please report problems as issues.
+Please report problems as issues.
 
 Code signing policy: free code signing provided by SignPath.io, certificate by SignPath Foundation (applied for; downloads are not signed yet). Roles and privacy statement: see the README.

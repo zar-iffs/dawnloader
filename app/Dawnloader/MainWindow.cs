@@ -1,4 +1,4 @@
-// The Dawnloader window. Layout and wording follow the Windows app (src/ytd.cs MainForm.Build) position for position.
+// The Dawnloader window. Layout and wording follow the Windows app (the original PowerShell version, since removed from the repo MainForm.Build) position for position.
 // This file builds the window; MainWindow.Engine.cs connects it to the download engine.
 using System;
 using System.Collections.Generic;

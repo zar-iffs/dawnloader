@@ -55,17 +55,9 @@ Free code signing provided by [SignPath.io](https://signpath.io), certificate by
 - **What is signed:** only Windows programs built from this repository by GitHub Actions. The helper tools Dawnloader downloads later (yt-dlp, ffmpeg, deno, aria2) are not part of the download and are not signed by this project.
 - **Privacy:** this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. See [Privacy](#privacy).
 
-## Classic Windows version
-The original PowerShell + WinForms version (Windows only) keeps working and updating as before. Download [`releases/Dawnloader-2026.11.zip`](releases/Dawnloader-2026.11.zip),
-extract it and double-click `Start Dawnloader.bat` (or keep `dist/Dawnloader.ps1` and `Start Dawnloader.bat` together in one folder).
-Its settings sit next to `Dawnloader.ps1`; history and cached icons are in `%LOCALAPPDATA%\Dawnloader`.
-
-![Classic version](docs/screens/dawnloader-crimson.png)
-
 ## Develop
 - **App (Windows, Linux, Mac):** .NET 8 and Avalonia, in `app/`. Build with `dotnet build app/Dawnloader.sln`, test with `dotnet test app/Dawnloader.sln`, package with `tools/package.sh <win-x64|linux-x64|osx-arm64|osx-x64>`.
   Releases are built by GitHub Actions (`.github/workflows/release.yml`). Plan and notes: `docs/cross-platform.md`.
-- **Classic version:** `python3 tools/build.py` turns `src/ytd.cs` and `src/launcher.template.ps1` into `dist/Dawnloader.ps1`. See `CLAUDE.md` for its constraints and test setup.
 
 ## Disclaimer
 For downloading content you own, that is licensed for reuse, or that you have permission to save.

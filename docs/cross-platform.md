@@ -8,7 +8,7 @@ No Mac or Linux test machine: Linux is tested in the sandbox, Mac only via the C
 - `app/Dawnloader.Core` - no window code. Models (Fmt, Item, Opts, Est), Adult, Web, Runner, Json, Platform, AppInfo.
   `Platform` holds everything that differs per system: data/tools folder, tool search path, install hints,
   kill process tree, show in folder, open URL, cookie browsers.
-- `app/Dawnloader` - the Avalonia window (code only, no XAML): `MainWindow*.cs` (layout ported 1:1 from `Build()` in src/ytd.cs
+- `app/Dawnloader` - the Avalonia window (code only, no XAML): `MainWindow*.cs` (layout ported 1:1 from `Build()` in the original PowerShell version (removed from the repo; see the git history)
   through `Ui/AnchorCanvas`), `Ui/` (Skin, Icons + logo, Theme/Ty text helpers, Controls, Surfaces, Queue rows, Dialogs).
   Wordmark font Outfit SemiBold is bundled in `Assets/Fonts` (OFL licence beside it); app icon in `Assets/icon.png/.ico`.
 - `app/Dawnloader.Tests` - xunit + Avalonia.Headless (`[AvaloniaFact]`). Needs the sandbox helpers (`Fake.cs`: fake yt-dlp dir,
@@ -23,7 +23,7 @@ No Mac or Linux test machine: Linux is tested in the sandbox, Mac only via the C
    retries/fallbacks, clip cut (copy and exact) + subtitle cut, history, adult block, sign-in args. Verified headless with
    `app/EngineSmoke` (real yt-dlp + aria2 + ffmpeg). Also in Core now: Google Drive (`EngineDrive.cs`), tool installer per OS
    (`ToolInstaller.cs`, checked on Linux), settings file (`Settings.cs`, same format as Windows), update check (`Updates.cs`, reads GitHub releases).
-   (original note) Engine: move the download logic out of `MainForm` (src/ytd.cs) into Core behind events
+   (original note) Engine: move the download logic out of `MainForm` (the original PowerShell version, removed from the repo) into Core behind events
    (item changed, status, log, progress) - fetch, queue, BuildArgs, progress parsing, retries, aria2,
    clip cut + subtitles, Google Drive, download history, cookies, self-update, tool installer per OS.
 3. [done] Avalonia window to parity (reviewed, merged to main 2026-12-01): header + tools line, paste box, Video/Audio options, list with thumbnails,
@@ -36,7 +36,7 @@ No Mac or Linux test machine: Linux is tested in the sandbox, Mac only via the C
    Text size: `MainWindow.SetZoom` (80-125 %, Automatic = smaller when the window is under 800 px high; Ctrl +/-/0; setting `Zoom`) scales the whole window through a `LayoutTransformControl`, so the layout gets more room when smaller.
    Text everywhere uses one explicit font (`Ty.Family`, Inter); the window shrinks to fit short screens (`MainWindow.FitToScreen`);
    sign-in buttons show the real browser logos (`Assets/Browsers`, MIT licence file beside them).
-4. [open] Release: GitHub Releases with the four downloads; the old .ps1 updater points Windows users to the new app.
+4. [open] Release: GitHub Releases with the four downloads; the PowerShell version has since been retired.
 5. [done] New features: "Shut down when finished" (checkbox in step 3; 60-second countdown with Cancel; skipped when any link failed, was
    cancelled or is still waiting; never remembered) and "Split into chapters" for audio (one file per chapter in a folder named after the video,
    the full-length file is removed once the chapter files exist; videos without chapters stay one file).

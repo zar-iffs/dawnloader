@@ -1,4 +1,4 @@
-// Hand-drawn controls, ported from the Windows app (src/ytd.cs): FlatButton, Tile, Bar, ChoiceRow, ClipBar, SiteStrip.
+// Hand-drawn controls, ported from the Windows app (the original PowerShell version, since removed from the repo): FlatButton, Tile, Bar, ChoiceRow, ClipBar, SiteStrip.
 using System;
 using System.Collections.Generic;
 using Avalonia;

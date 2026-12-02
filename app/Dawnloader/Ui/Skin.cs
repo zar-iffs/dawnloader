@@ -1,4 +1,4 @@
-// The five skins, colour for colour the same as the Windows app (src/ytd.cs T.MakeSkin).
+// The five skins, colour for colour the same as the Windows app (the original PowerShell version, since removed from the repo T.MakeSkin).
 using System;
 using Avalonia.Media;
 
