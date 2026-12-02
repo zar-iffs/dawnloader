@@ -55,6 +55,7 @@ namespace Dawnloader.Ui
         {
             var l = new List<string>(); var it = Item; bool free = !Busy();
             if (free && Engine.InPlaylist(it)) l.Add("list");
+            if (free && Engine.Chaptered(it)) l.Add("chapters");
             if (free && Engine.Clippable(it)) l.Add("cut");
             if (free && !it.ForceAgain && (it.Archived || it.Done || (it.IsPlaylist && it.PlHave > 0))) l.Add("refresh");
             if (it.DonePath != null && File.Exists(it.DonePath)) l.Add("folder");
@@ -66,6 +67,7 @@ namespace Dawnloader.Ui
             switch (icon)
             {
                 case "list": return it.IsPlaylist ? "Playlist: download all, or only this video" : "In a playlist: download only this video, or the whole list";
+                case "chapters": return it.ChapterSel != null ? "Chapters: keeping " + it.ChapterSel.Count + " of " + it.Chapters + " (click to change)" : "Choose which chapters to download (" + it.Chapters + " chapters)";
                 case "cut": return it.HasClip ? "Change the clip (" + Clock(it.ClipStart) + " - " + Clock(it.ClipEnd) + ")" : "Download only a part (clip)";
                 case "refresh": return "Download again";
                 case "folder": return "Show in folder";
@@ -74,7 +76,7 @@ namespace Dawnloader.Ui
             return "";
         }
         static string Clock(double sec) { return sec <= 0 ? "0:00" : Fmtx.Dur(sec); }
-        public static string Badge(Item it) { return it.HasClip ? "Clip" : ""; }
+        public static string Badge(Item it) { return it.HasClip ? "Clip" : it.ChapterSel != null ? it.ChapterSel.Count + "/" + it.Chapters + " chapters" : ""; }
         public static string ActionLabel(string a)
         {
             switch (a)
@@ -180,7 +182,7 @@ namespace Dawnloader.Ui
             {
                 if (!Shown(kv.Key)) continue;
                 var r = kv.Value; bool hot = kv.Key == hotIcon;
-                bool on = (kv.Key == "cut" && Item.HasClip) || (kv.Key == "list" && Item.IsPlaylist);
+                bool on = (kv.Key == "cut" && Item.HasClip) || (kv.Key == "chapters" && Item.ChapterSel != null) || (kv.Key == "list" && Item.IsPlaylist);
                 if (hot || on) g.DrawRectangle(new SolidColorBrush(hot ? k.Soft : k.AccentTint), null, r.Deflate(0.5), 6, 6);
                 Color c = hot || on || kv.Key == "folder" ? k.Accent : k.Muted;
                 if (kv.Key == "clear" && hot) c = k.Bad;

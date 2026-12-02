@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -165,6 +166,15 @@ namespace Dawnloader.Core
         }
 
         // a single video that has been checked can be trimmed
+        // keep only some chapters of a video (null, or all of them, = every chapter). A part-clip and a chapter choice are exclusive: the last one set wins.
+        public void SetChapters(Item it, ICollection<int> keep)
+        {
+            if (keep == null || keep.Count == 0 || keep.Count >= it.Chapters) it.ChapterSel = null;
+            else { it.ChapterSel = new HashSet<int>(keep.Where(n => n >= 1 && n <= it.Chapters)); if (it.ChapterSel.Count == 0) it.ChapterSel = null; }
+            if (it.ChapterSel != null) { it.ClipStart = it.ClipEnd = -1; it.Archived = false; }
+            Recompute(it);
+        }
+        public static bool Chaptered(Item it) { return it != null && !it.IsPlaylist && it.Kind != "drive" && it.State == 2 && it.Chapters > 1; }
         public static bool Clippable(Item it) { return it != null && !it.IsPlaylist && it.Kind != "drive" && it.State == 2; }
 
         void ResetItem(Item it)
@@ -291,7 +301,13 @@ namespace Dawnloader.Core
                     x.Size = Num(f, "filesize"); if (x.Size <= 0) x.Size = Num(f, "filesize_approx");
                     list.Add(x);
                 }
-                it.Formats = list; it.Duration = Num(md, "duration"); { var ch = md.ContainsKey("chapters") ? md["chapters"] as object[] : null; it.Chapters = ch == null ? 0 : ch.Length; }
+                it.Formats = list; it.Duration = Num(md, "duration"); {
+                    var ch = md.ContainsKey("chapters") ? md["chapters"] as object[] : null; it.Chapters = ch == null ? 0 : ch.Length;
+                    var cl = new List<Chap>();
+                    if (ch != null) foreach (var co in ch) { var cd = co as Dictionary<string, object>; cl.Add(new Chap { Title = cd == null ? "" : Str(cd, "title", ""), Start = cd == null ? 0 : Num(cd, "start_time"), End = cd == null ? 0 : Num(cd, "end_time") }); }
+                    it.ChapterList = cl;
+                    if (it.ChapterSel != null && it.ChapterSel.Count > 0 && it.ChapterSel.Any(n => n < 1 || n > cl.Count)) it.ChapterSel = null;
+                }
                 if (fetchStage == 2)
                 {
                     it.Id = Str(md, "id", ""); it.Title = Str(md, "title", it.Url); it.Channel = Str(md, "channel", Str(md, "uploader", ""));
@@ -386,7 +402,9 @@ namespace Dawnloader.Core
                 extra += " · clip " + Clock(it.ClipStart) + "-" + Clock(it.ClipEnd);
             }
             else if (!it.IsPlaylist) it.LenText = Fmtx.Dur(it.Duration);
-            if (o.SplitChapters && !it.IsPlaylist && !it.HasClip) extra += it.Chapters > 0 ? " · " + it.Chapters + " chapters" : " · no chapters, one file";
+            if (it.ChapterSel != null && !it.IsPlaylist) { double kept = 0; for (int ci = 0; ci < it.ChapterList.Count; ci++) if (it.ChapterSel.Contains(ci + 1)) kept += Math.Max(0, it.ChapterList[ci].End - it.ChapterList[ci].Start); if (kept > 0) it.LenText = Fmtx.Dur(kept); }
+            if (it.ChapterSel != null && !it.IsPlaylist) extra += " · keeping " + it.ChapterSel.Count + " of " + it.Chapters + " chapters";
+            else if (o.SplitChapters && !it.IsPlaylist && !it.HasClip) extra += it.Chapters > 0 ? " · " + it.Chapters + " chapters" : " · no chapters, one file";
             if (it.IsPlaylist && it.Count > 0 && it.PlHave > 0 && !it.ForceAgain)
             {
                 int fresh = Math.Max(0, it.Count - it.PlHave);
@@ -397,7 +415,7 @@ namespace Dawnloader.Core
             if (!InRun(it) && !it.Done)
             {
                 bool allHave = it.IsPlaylist && it.Count > 0 && it.PlHave >= it.Count && !it.ForceAgain;
-                if (it.Archived && !it.HasClip) { it.SizeText = "0 B"; SetItemStatus(it, "Already downloaded", "", it.DonePath != null && File.Exists(it.DonePath) ? "show" : "again"); }
+                if (it.Archived && !it.Partial) { it.SizeText = "0 B"; SetItemStatus(it, "Already downloaded", "", it.DonePath != null && File.Exists(it.DonePath) ? "show" : "again"); }
                 else if (allHave) { it.SizeText = "0 B"; SetItemStatus(it, "All " + it.Count + " already downloaded", "", "again"); }
                 else SetItemStatus(it, (desc == "" ? "Ready" : desc) + extra + (it.UseCookies ? " · signed in" : "") +
                     (InPlaylist(it) && !it.IsPlaylist ? " · in a playlist" : ""), "", it.DonePath != null && File.Exists(it.DonePath) ? "show" : "");
@@ -412,7 +430,7 @@ namespace Dawnloader.Core
             low = false;
             if (Items.Count == 0) return "";
             double total = 0; int checking = 0;
-            foreach (var it in Items) { if (it.State < 2) checking++; else if (it.Est >= 0 && !(it.Archived && !it.HasClip)) total += it.Est; }
+            foreach (var it in Items) { if (it.State < 2) checking++; else if (it.Est >= 0 && !(it.Archived && !it.Partial)) total += it.Est; }
             var sb = new StringBuilder(Items.Count == 1 ? "1 link" : Items.Count + " links");
             if (total > 0) sb.Append("  ·  ≈ " + Fmtx.Bytes(total));
             if (checking > 0) sb.Append("  ·  checking " + checking + "...");
@@ -429,7 +447,7 @@ namespace Dawnloader.Core
         // ---------------- downloading
         List<Item> queue; int dlIndex, attempt, plIdx, plCount, plSkipped;
         bool cancelAll, saw403, sawBot, ariaRun; string lastErr, lastDest; int lastRowTick;
-        readonly List<string> chapterFiles = new List<string>(); readonly HashSet<string> splitFulls = new HashSet<string>();   // chapter files made for this link, and the whole files they replace
+        readonly List<string> chapterFiles = new List<string>(); readonly List<int> chapterNos = new List<int>(); readonly HashSet<string> splitFulls = new HashSet<string>();   // chapter files made for this link, and the whole files they replace
 
         public bool InRun(Item it) { return Busy && (queue == null || queue.Contains(it)); }
 
@@ -449,7 +467,7 @@ namespace Dawnloader.Core
                 if (it.State == 3 && it.Error == "adult") continue;
                 if (it.State == 3) { string was = Regex.Replace(it.Status ?? "", "^Skipped: ", ""); SetItemStatus(it, "Skipped: " + (was != "" ? was : Friendly(it.Error ?? "", 22)), "bad", it.Action); continue; }
                 if (it.State < 2) { SetItemStatus(it, "Skipped: still checking", "bad"); continue; }
-                if (only == null && it.Archived && !it.HasClip) { SetItemStatus(it, "Skipped - already downloaded", "", it.DonePath != null ? "show" : "again"); continue; }
+                if (only == null && it.Archived && !it.Partial) { SetItemStatus(it, "Skipped - already downloaded", "", it.DonePath != null ? "show" : "again"); continue; }
                 if (only == null && it.IsPlaylist && it.Count > 0 && it.PlHave >= it.Count && !it.ForceAgain) { SetItemStatus(it, "Skipped - all already downloaded", "", "again"); continue; }
                 it.Done = false; it.NoSubs = false; it.NoAria = false; SetItemStatus(it, "Waiting", ""); queue.Add(it);
             }
@@ -476,7 +494,7 @@ namespace Dawnloader.Core
                 dlIndex++; NextDownload(); return;
             }
             if (it.Kind == "drive") { StartDrive(it); return; }
-            saw403 = false; sawBot = false; lastErr = null; plIdx = 0; plCount = 0; lastDest = null; plSkipped = 0; chapterFiles.Clear(); splitFulls.Clear();
+            saw403 = false; sawBot = false; lastErr = null; plIdx = 0; plCount = 0; lastDest = null; plSkipped = 0; chapterFiles.Clear(); chapterNos.Clear(); splitFulls.Clear();
             SetItemStatus(it, attempt > 0 ? "Retrying (" + attempt + "/" + Fallbacks.Length + ")..." : "Starting...", "run");
             var args = BuildArgs(it, Options(), extractorArgs);
             var sb = new StringBuilder(); foreach (var x in args) sb.Append(Runner.Quote(x)).Append(' ');
@@ -505,7 +523,7 @@ namespace Dawnloader.Core
             a.Add("-P"); a.Add(it.FastClip ? it.TmpDir : outDir);
             if (it.IsPlaylist) { a.Add("--yes-playlist"); a.Add("-o"); a.Add("%(playlist_title|Single videos).80B/%(playlist_index&{} - |)s%(title).90B [%(id)s].%(ext)s"); }
             else { a.Add("--no-playlist"); a.Add("-o"); a.Add(it.Kind == "youtube" ? "%(title).150B [%(id)s]" + clipTag + ".%(ext)s" : (it.Extractor == "" || it.Extractor == "Generic") ? "%(title).150B" + clipTag + ".%(ext)s" : "%(title).90B [%(id)s]" + clipTag + ".%(ext)s"); }
-            if (clipTag == "" && !it.ForceAgain) { a.Add("--download-archive"); a.Add(ArchiveFile(o)); }
+            if (clipTag == "" && !it.ForceAgain && it.ChapterSel == null) { a.Add("--download-archive"); a.Add(ArchiveFile(o)); }
             bool thumbOk = o.Thumb;
             if (o.Video)
             {
@@ -530,8 +548,9 @@ namespace Dawnloader.Core
                 if (o.AFmt == "mp3" || o.AFmt == "m4a" || o.AFmt == "opus") { a.Add("--audio-quality"); a.Add(o.ABr); }
                 if (o.AFmt == "wav") thumbOk = false;
             }
-            if (o.SplitChapters && clipTag == "")   // podcasts and long mixes, audio or video: one file per chapter, in a folder named after the video
+            if ((o.SplitChapters || (it.ChapterSel != null && !it.IsPlaylist)) && clipTag == "")   // podcasts and long mixes, audio or video: one file per chapter, in a folder named after the video
             {
+                if (it.ChapterSel != null && !it.IsPlaylist) { a.Add("-P"); a.Add("chapter:" + ChapTmp(it)); }   // the chapters not wanted are cut here too, then discarded
                 a.Add("--split-chapters"); a.Add("-o");
                 a.Add((it.IsPlaylist ? "chapter:%(playlist_title|Single videos).80B/" : "chapter:") + "%(title).90B/%(section_number)02d - %(section_title).80B.%(ext)s");
             }
@@ -588,10 +607,10 @@ namespace Dawnloader.Core
             dm = Regex.Match(line, @"^\[Merger\] Merging formats into ""(.+)""$"); if (dm.Success) lastDest = dm.Groups[1].Value;
             dm = Regex.Match(line, @"^\[download\] (.+) has already been downloaded$"); if (dm.Success) lastDest = dm.Groups[1].Value;
             if (Regex.IsMatch(line, @"^\[download\] .+ has already been recorded in the archive")) plSkipped++;
-            var cm = Regex.Match(line, @"^\[SplitChapters\] Chapter \d+; Destination: (.+)$");
+            var cm = Regex.Match(line, @"^\[SplitChapters\] Chapter (\d+); Destination: (.+)$");
             if (cm.Success)
             {
-                string cf = cm.Groups[1].Value.Trim(); chapterFiles.Add(Path.IsPathRooted(cf) ? cf : Path.Combine(OutDir, cf));
+                string cf = cm.Groups[2].Value.Trim(); chapterFiles.Add(Path.IsPathRooted(cf) ? cf : Path.Combine(OutDir, cf)); chapterNos.Add(int.Parse(cm.Groups[1].Value));
                 if (lastDest != null) splitFulls.Add(Path.IsPathRooted(lastDest) ? lastDest : Path.Combine(OutDir, lastDest));
             }
             if (line.StartsWith("[SplitChapters]") && !cm.Success) SetItemStatus(it, "Splitting into chapters...", "run");
@@ -608,7 +627,7 @@ namespace Dawnloader.Core
         void OnDlExit(Item it, int code)
         {
             bool killed = dlRunner != null && dlRunner.Killed; dlRunner = null;
-            if (killed || cancelAll) { SetItemStatus(it, "Cancelled", "bad", "retry"); FinishAll(); return; }
+            if (killed || cancelAll) { if (it.ChapterSel != null) CleanChapTmp(it); SetItemStatus(it, "Cancelled", "bad", "retry"); FinishAll(); return; }
             if (code == 0 && it.FastClip && lastDest != null && Ffmpeg != null)
             {
                 string full = Path.IsPathRooted(lastDest) ? lastDest : Path.Combine(it.TmpDir, lastDest);
@@ -638,14 +657,33 @@ namespace Dawnloader.Core
             OnDlExitDone(it, code);
         }
 
+        string ChapTmp(Item it) { return Path.Combine(OutDir, ".dawnloader-chapters-" + Regex.Replace(it.Id != "" ? it.Id : Math.Abs(it.Url.GetHashCode()).ToString(), @"[^\w-]", "_")); }
+        void CleanChapTmp(Item it) { try { string d = ChapTmp(it); if (Directory.Exists(d)) Directory.Delete(d, true); } catch (Exception ex) { L("Could not remove the temporary folder: " + ex.Message); } }
+
         void OnDlExitDone(Item it, int code)
         {
             var o = Options();
+            if (code != 0 && it.ChapterSel != null) CleanChapTmp(it);
             if (code == 0)
             {
                 it.Done = true;
                 string full = lastDest == null ? null : (Path.IsPathRooted(lastDest) ? lastDest : Path.Combine(OutDir, lastDest));
                 int chapters = 0;
+                if (it.ChapterSel != null)   // only some chapters were wanted: all were cut into a temporary folder, the chosen ones move out of it, the rest go with the folder
+                {
+                    string ct = ChapTmp(it); var kept = new List<string>();
+                    for (int ci = 0; ci < chapterFiles.Count; ci++)
+                    {
+                        string f = chapterFiles[ci]; if (!it.ChapterSel.Contains(chapterNos[ci]) || !File.Exists(f)) continue;
+                        string rel = Path.GetRelativePath(ct, f);
+                        if (rel.StartsWith("..") || Path.IsPathRooted(rel)) { kept.Add(f); continue; }
+                        string dest = Path.Combine(OutDir, rel);
+                        try { Directory.CreateDirectory(Path.GetDirectoryName(dest)); File.Move(f, dest, true); kept.Add(dest); }
+                        catch (Exception ex) { L("Could not move " + f + ": " + ex.Message); kept.Add(f); }
+                    }
+                    chapterFiles.Clear(); chapterFiles.AddRange(kept); chapterNos.Clear();
+                    if (kept.Count == 0 || !kept.Any(f => f.StartsWith(ct))) CleanChapTmp(it);
+                }
                 if (chapterFiles.Count > 0)   // the chapter files are the result: the whole-length file they were cut from goes
                 {
                     foreach (var f in chapterFiles) if (File.Exists(f)) chapters++;
@@ -655,7 +693,7 @@ namespace Dawnloader.Core
                         full = chapterFiles.Find(File.Exists);
                     }
                 }
-                if (full != null && File.Exists(full)) { it.DonePath = full; if (it.ArchiveKey != "" && !it.HasClip) AddHistory(it.ArchiveKey, full); }
+                if (full != null && File.Exists(full)) { it.DonePath = full; if (it.ArchiveKey != "" && !it.Partial) AddHistory(it.ArchiveKey, full); }
                 string msg = "✓ Done" + (chapters > 0 ? " · " + chapters + (chapters == 1 ? " chapter" : " chapters") : "");
                 if (it.NoSubs && o.Subs)
                 {
@@ -666,7 +704,7 @@ namespace Dawnloader.Core
                 if (it.IsPlaylist && plSkipped > 0) msg += " · " + plSkipped + " already had";
                 else if (!it.IsPlaylist && plSkipped > 0) msg = "✓ Already downloaded before";
                 SetItemStatus(it, msg, "ok", it.DonePath != null ? "show" : ""); Touch(it);
-                if (it.ArchiveKey != "" && !it.HasClip) { it.Archived = true; archiveCache = null; }
+                if (it.ArchiveKey != "" && !it.Partial) { it.Archived = true; archiveCache = null; }
                 it.ForceAgain = false;
                 dlIndex++; NextDownload(); return;
             }

@@ -198,7 +198,7 @@ namespace Dawnloader
             var pMore = cOpts.Put(new AnchorCanvas { DesignWidth = LW, DesignHeight = 28 }, M, my, LW, 28);
             ckChapters = Check("Split chapters");   // both modes (a video podcast has chapters too)
             ckSubs = Check("English subtitles"); ckThumb = Check("Cover art + title tags"); ckThumb.IsChecked = true;
-            ToolTip.SetTip(ckChapters, "For podcasts and long mixes that have chapters: saves one file per chapter in a folder named after the video,\ninstead of one long file. A video without chapters is saved as one file as usual.");
+            ToolTip.SetTip(ckChapters, "For podcasts and long mixes that have chapters: saves one file per chapter in a folder named after the video,\ninstead of one long file. A video without chapters is saved as one file as usual.\nTo keep only some chapters, click the chapters button on the video's row in the list.");
             // video: subtitles, chapters, cover art in a row; audio: chapters, cover art (the subtitle box is hidden, so the others move left)
             double subsW = Math.Ceiling(Pref(ckSubs).Width), chapW = Math.Ceiling(Pref(ckChapters).Width), gap = 16;
             vidChapX = subsW + gap; vidThumbX = vidChapX + chapW + gap; audThumbX = chapW + gap;

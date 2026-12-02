@@ -276,6 +276,65 @@ namespace Dawnloader.Ui
         public void SetSeconds(int s) { line.Text = "This computer shuts down in " + s + (s == 1 ? " second." : " seconds.") + " Click Cancel to stop it."; }
     }
 
+    // the chapters of one video, each with a tick: the ticked ones are kept
+    public class ChaptersWindow : DialogBase
+    {
+        readonly Item item; readonly List<CheckBox> boxes = new List<CheckBox>(); readonly TextBlock count; readonly FlatButton ok;
+        public bool Saved;
+        public ChaptersWindow(Item it) : base("Choose chapters", 560)
+        {
+            item = it; var k = Skins.Cur;
+            Para("Which chapters do you want?", Ty.Title, true, k.Text, 4);
+            var name = Para(it.Title ?? "", Ty.Body, false, k.Muted, 10); name.TextTrimming = TextTrimming.CharacterEllipsis; name.TextWrapping = TextWrapping.NoWrap;
+            var bar = new Grid { Margin = new Thickness(0, 0, 0, 8) }; bar.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star)); bar.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+            count = new TextBlock { FontSize = Ty.Body, Foreground = new SolidColorBrush(k.Text), VerticalAlignment = VerticalAlignment.Center };
+            var links = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
+            links.Children.Add(Link("Select all", () => SelectAll())); links.Children.Add(Link("Select none", () => SelectNone()));
+            Grid.SetColumn(links, 1); bar.Children.Add(count); bar.Children.Add(links); Body.Children.Add(bar);
+
+            var rows = new StackPanel();
+            for (int i = 0; i < it.ChapterList.Count; i++)
+            {
+                var c = it.ChapterList[i]; int n = i + 1;
+                var g = new Grid(); g.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star)); g.ColumnDefinitions.Add(new ColumnDefinition(70, GridUnitType.Pixel)); g.ColumnDefinitions.Add(new ColumnDefinition(64, GridUnitType.Pixel));
+                var t = new TextBlock { Text = n.ToString("00") + "   " + (string.IsNullOrWhiteSpace(c.Title) ? "Chapter " + n : c.Title), TextTrimming = TextTrimming.CharacterEllipsis, Foreground = new SolidColorBrush(k.Text), FontSize = Ty.Body, VerticalAlignment = VerticalAlignment.Center };
+                var st = new TextBlock { Text = c.Start <= 0 ? "0:00" : Fmtx.Dur(c.Start), Foreground = new SolidColorBrush(k.Muted), FontSize = Ty.Small, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+                var ln = new TextBlock { Text = c.End > c.Start ? Fmtx.Dur(c.End - c.Start) : "", Foreground = new SolidColorBrush(k.Muted), FontSize = Ty.Small, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+                Grid.SetColumn(st, 1); Grid.SetColumn(ln, 2); g.Children.Add(t); g.Children.Add(st); g.Children.Add(ln);
+                var cb = new CheckBox { Content = g, IsChecked = it.ChapterSel == null || it.ChapterSel.Contains(n), MinHeight = 28, Padding = new Thickness(6, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+                cb.IsCheckedChanged += (s, e) => Refresh();
+                boxes.Add(cb); rows.Children.Add(cb);
+            }
+            var sv = new ScrollViewer { Content = rows, Height = Math.Min(320, 30 * Math.Max(3, it.ChapterList.Count) + 8), VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, Padding = new Thickness(4, 2, 12, 2) };
+            Body.Children.Add(new Border { Child = sv, Background = new SolidColorBrush(k.Input), BorderBrush = new SolidColorBrush(k.Border), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 0, 0, 10) });
+            Para("The whole video is downloaded first, then the chapters you tick are saved as separate files in a folder. The others are discarded.", Ty.Small, false, k.Muted, 12);
+
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right };
+            var cancel = new FlatButton("Cancel", "", 1) { Width = 110, Height = 38 }; ok = new FlatButton("Keep these", "", 0) { Width = 130, Height = 38 };
+            cancel.Click += () => Close(); ok.Click += () => Apply();
+            row.Children.Add(cancel); row.Children.Add(ok); Body.Children.Add(row);
+            Refresh();
+        }
+
+        void Refresh()
+        {
+            int n = CheckedCount; double secs = 0;
+            for (int i = 0; i < boxes.Count; i++) if (boxes[i].IsChecked == true) secs += Math.Max(0, item.ChapterList[i].End - item.ChapterList[i].Start);
+            count.Text = n + " of " + boxes.Count + " selected" + (secs > 0 ? "  ·  " + Fmtx.Dur(secs) : "");
+            if (ok != null) ok.IsEnabled = n > 0;
+        }
+
+        public int RowCount { get { return boxes.Count; } }
+        public int CheckedCount { get { return boxes.Count(b => b.IsChecked == true); } }
+        public bool OkEnabled { get { return ok.IsEnabled; } }
+        public string CountText { get { return count.Text; } }
+        public void SetChecked(int number, bool on) { boxes[number - 1].IsChecked = on; }
+        public void SelectAll() { foreach (var b in boxes) b.IsChecked = true; }
+        public void SelectNone() { foreach (var b in boxes) b.IsChecked = false; }
+        public List<int> Chosen { get { var l = new List<int>(); for (int i = 0; i < boxes.Count; i++) if (boxes[i].IsChecked == true) l.Add(i + 1); return l; } }
+        public void Apply() { if (CheckedCount == 0) return; Saved = true; Close(); }
+    }
+
     public class AskWindow : DialogBase
     {
         public bool Result;

@@ -72,6 +72,11 @@ namespace Dawnloader.Ui
                     g.DrawEllipse(br, null, R(7, 7.5, 3, 3)); g.DrawEllipse(br, null, R(11, 5.5, 3, 3)); g.DrawEllipse(br, null, R(15, 8, 3, 3));
                     g.DrawEllipse(br, null, R(13, 14, 4.5, 4.5));
                     break;
+                case "chapters":   // a list with ticks
+                    Lines(new[] { P(4, 7), P(5.6, 8.8), P(8.4, 5.4) }); Line(P(12, 7), P(20, 7));
+                    Lines(new[] { P(4, 12.6), P(5.6, 14.4), P(8.4, 11) }); Line(P(12, 12.6), P(20, 12.6));
+                    g.DrawRectangle(null, pen, R(4, 16.6, 4.4, 4.4), 1 * k, 1 * k); Line(P(12, 18.8), P(17, 18.8));
+                    break;
                 case "cut":
                     g.DrawEllipse(null, pen, R(3.5, 14.5, 5.5, 5.5)); g.DrawEllipse(null, pen, R(15, 14.5, 5.5, 5.5));
                     Line(P(8.2, 15.5), P(18, 3.5)); Line(P(15.8, 15.5), P(6, 3.5));

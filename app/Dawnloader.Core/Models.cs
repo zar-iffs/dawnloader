@@ -49,10 +49,15 @@ namespace Dawnloader.Core
         public string DonePath, ArchiveKey = "";
         public bool Archived, ForceAgain;
         public int Chapters;              // chapters the video has (for "split into chapters")
+        public List<Chap> ChapterList = new List<Chap>();   // title and times of each chapter, in order
+        public HashSet<int> ChapterSel;   // 1-based numbers of the chapters to keep; null = all of them
+        public bool Partial { get { return HasClip || ChapterSel != null; } }   // only a part of the video is wanted (a clip, or some chapters)
         public int PlHave;                // playlist videos already downloaded before
         public List<string> PlKeys;
         public bool HasClip { get { return ClipStart >= 0 && ClipEnd > ClipStart; } }
     }
+
+    public class Chap { public string Title = ""; public double Start, End; }
 
     public class Opts
     {

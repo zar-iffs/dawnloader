@@ -1,9 +1,9 @@
 **Dawnloader** - paste links, pick quality, click Download. One free, open-source app for **Windows, Linux and Mac**.
 
 ## Downloads (pick yours)
-- **Windows**: `Dawnloader-2026.12.5-windows.zip` - unzip, run `Dawnloader.exe`
-- **Linux (x64)**: `Dawnloader-2026.12.5-linux-x64.tar.gz` - extract, run `Dawnloader/Dawnloader`
-- **Mac**: `Dawnloader-2026.12.5-mac-arm64.zip` (Apple silicon) or `-mac-x64.zip` (Intel) - unzip, right-click Dawnloader > Open the first time
+- **Windows**: `Dawnloader-2026.12.6-windows.zip` - unzip, run `Dawnloader.exe`
+- **Linux (x64)**: `Dawnloader-2026.12.6-linux-x64.tar.gz` - extract, run `Dawnloader/Dawnloader`
+- **Mac**: `Dawnloader-2026.12.6-mac-arm64.zip` (Apple silicon) or `-mac-x64.zip` (Intel) - unzip, right-click Dawnloader > Open the first time
 
 On first start the app offers to download its helper tools (yt-dlp, ffmpeg, deno, aria2) into your user folder. No admin rights needed.
 
@@ -13,7 +13,7 @@ On first start the app offers to download its helper tools (yt-dlp, ffmpeg, deno
 - **Check before you download**: every link is listed with its length and estimated size first. Playlists are supported.
 - **Clip a part**: trim a video to just the part you want.
 - **Extras**: English subtitles, cover art and title tags, a link catcher that picks up links as you copy them, sign-in using your browser's login for private or age-restricted videos, five skins, adjustable text size.
-- **Podcasts**: split a long audio or video file into one file per chapter, in a folder named after it. Video chapters are cut without re-encoding, so a chapter can start a second or two early.
+- **Podcasts**: split a long audio or video file into one file per chapter, in a folder named after it, or tick just the chapters you want. Video chapters are cut without re-encoding, so a chapter can start a second or two early.
 - **Shut down when finished**: 60-second countdown with Cancel; skipped if anything failed.
 - **Private**: no account, no ads, no tracking. It contacts only the sites of your links, plus GitHub when you install helper tools or click Check for updates.
 
@@ -27,9 +27,9 @@ On first start the app offers to download its helper tools (yt-dlp, ffmpeg, deno
 - **Updates**: About > Check for updates > Update now works on Windows and Linux. On Mac, download the new version yourself. Nothing is checked or downloaded in the background.
 - Linux is x64 only. The Mac apps have not been tested on a real Mac yet.
 
-## New in 2026.12.5
-- **Split chapters now works for video too** (video podcasts), not only audio.
-- Fixed: the list said "no chapters, one file" even for audio with chapters (the download itself was already right).
+## New in 2026.12.6
+- **Choose which chapters to download.** For a video with chapters, click the chapters button on its row, tick the ones you want and save. Only those are kept, as separate files in a folder. The whole video is still fetched first.
+- Split chapters for video too (2026.12.5), and the list now shows the right chapter count.
 - Earlier in 2026.12.4: text size (palette button, or Ctrl + / Ctrl - / Ctrl 0) with a smaller automatic size on short screens, and updates only when you ask.
 - If you are on 2026.12.1 or 2026.12.2, install this version by hand once; after that Update now works.
 

@@ -129,7 +129,7 @@ namespace Dawnloader
         {
             var it = clipItem; if (it == null) return;
             if (a <= 0.5 && it.Duration > 0 && z >= it.Duration - 0.5) it.ClipStart = it.ClipEnd = -1;
-            else { it.ClipStart = a; it.ClipEnd = z; }
+            else { it.ClipStart = a; it.ClipEnd = z; it.ChapterSel = null; }   // a clip replaces a chapter choice
             Engine.Recompute(it); UpdateSummary();
         }
 
@@ -137,6 +137,16 @@ namespace Dawnloader
         {
             if (clipItem == null) return;
             clipItem.ClipStart = clipItem.ClipEnd = -1; Engine.Recompute(clipItem); UpdateSummary();
+        }
+
+        // the list of chapters: tick the ones to keep
+        public ChaptersWindow ChaptersDialog;
+        async void ChooseChapters(Item it)
+        {
+            var w = new ChaptersWindow(it);
+            ChaptersDialog = w;
+            try { await w.ShowDialog(this); } finally { ChaptersDialog = null; }
+            if (w.Saved) { Engine.SetChapters(it, w.Chosen); UpdateSummary(); RefreshClip(); (it.Row as RowView)?.Refresh(); }
         }
 
         void FocusClip(Item it)
@@ -153,6 +163,7 @@ namespace Dawnloader
             switch (icon)
             {
                 case "cut": FocusClip(it); break;
+                case "chapters": ChooseChapters(it); break;
                 case "folder": ShowInFolder(it.DonePath); break;
                 case "refresh": Engine.DownloadAgain(it); UpdateSummary(); break;
                 case "clear": RemoveLink(it); break;
