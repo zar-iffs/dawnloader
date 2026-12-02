@@ -11,6 +11,11 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <NoWarn>SYSLIB0014</NoWarn>
     <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
+    <!-- identical on every build (a SignPath requirement); keep Version in step with AppInfo.Version -->
+    <Product>Dawnloader</Product>
+    <Version>2026.12.3</Version>
+    <InformationalVersion>2026.12.3</InformationalVersion>
+    <Company>zar-iffs</Company>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.2.3" />

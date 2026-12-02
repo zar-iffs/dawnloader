@@ -15,3 +15,5 @@ New in this version:
 On first start the app offers to download yt-dlp, ffmpeg, deno and aria2 into your user folder. Settings and history are kept in your user folder too (if the classic version's settings file sits next to this program, it is picked up on first start).
 
 Preview: tested on Linux; the Windows build comes from the same code but has had little testing on Windows. Please report problems as issues. The classic PowerShell version keeps working and updating as before.
+
+Code signing policy: free code signing provided by SignPath.io, certificate by SignPath Foundation (applied for; Windows downloads are not signed yet). Roles and privacy statement: see the README.

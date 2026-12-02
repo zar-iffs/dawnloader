@@ -37,6 +37,14 @@ To update later: open About (the i button) and click Check for updates. The old 
 
 Settings sit next to `Dawnloader.ps1`; download history and cached icons are in `%LOCALAPPDATA%\Dawnloader`.
 
+## Code signing policy
+Windows downloads are planned to be signed once the project is accepted by SignPath Foundation (not signed yet).
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- **Team roles:** author, reviewer and approver - [zar-iffs](https://github.com/zar-iffs) (sole maintainer). Every release is approved by hand before it is signed.
+- **What is signed:** only Windows programs built from this repository by GitHub Actions. The helper tools Dawnloader downloads later (yt-dlp, ffmpeg, deno, aria2) are not part of the download and are not signed by this project.
+- **Privacy:** this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. See [Privacy](#privacy).
+
 ## Develop
     python3 tools/build.py        # src/ytd.cs + src/launcher.template.ps1 -> dist/Dawnloader.ps1
 
