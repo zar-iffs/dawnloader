@@ -1,20 +1,37 @@
-**Preview of the new Dawnloader for Windows and Linux** - one app, nothing to install, same look and features as the Windows version.
+**Dawnloader** - paste links, pick quality, click Download. One free, open-source app for **Windows, Linux and Mac**.
 
-Downloads (pick yours):
+## Downloads (pick yours)
 - **Windows**: `Dawnloader-2026.12.4-windows.zip` - unzip, run `Dawnloader.exe`
 - **Linux (x64)**: `Dawnloader-2026.12.4-linux-x64.tar.gz` - extract, run `Dawnloader/Dawnloader`
-- **macOS (Apple silicon / Intel)**: `Dawnloader-2026.12.4-mac-arm64.zip` / `-mac-x64.zip` - unzip, right-click Dawnloader > Open the first time (the app is not signed yet).
+- **Mac**: `Dawnloader-2026.12.4-mac-arm64.zip` (Apple silicon) or `-mac-x64.zip` (Intel) - unzip, right-click Dawnloader > Open the first time
 
-New in this version:
-- **Split into chapters** (audio mode): a podcast or long mix with chapters becomes one file per chapter in a folder.
+On first start the app offers to download its helper tools (yt-dlp, ffmpeg, deno, aria2) into your user folder. No admin rights needed.
+
+## What it does
+- **Many sites**: YouTube, TikTok, Instagram, Facebook, X, Google Drive (including private files), direct video links, and 1000+ more through yt-dlp.
+- **Video or audio only**: choose the quality (up to 4K) and the format (MP4, MKV, WEBM; or MP3, M4A, OPUS, FLAC, WAV).
+- **Check before you download**: every link is listed with its length and estimated size first. Playlists are supported.
+- **Clip a part**: trim a video to just the part you want.
+- **Extras**: English subtitles, cover art and title tags, a link catcher that picks up links as you copy them, sign-in using your browser's login for private or age-restricted videos, five skins, adjustable text size.
+- **Podcasts**: split a long audio file into one file per chapter.
 - **Shut down when finished**: 60-second countdown with Cancel; skipped if anything failed.
-- **Updates only when you ask**: About > Check for updates > Update now. Nothing is checked or downloaded in the background. If you are on 2026.12.1 or 2026.12.2, install this version by hand once; after that Update now works (pre-releases included).
-- **Text size** (palette button, or Ctrl + / Ctrl - / Ctrl 0): the whole window can be made smaller or larger. On a short laptop screen it now starts smaller by itself, so the file list is no longer squeezed.
-- The window fits your screen, real browser logos in the sign-in buttons, Glass is the default skin with a matching logo.
-- Fixes: the update check now sees pre-releases; leftover half-cut files are cleaned up; settings keep unknown keys and save safely; paste is capped at 2,000 links; the link catcher polls less while idle; Linux "Show in folder" no longer freezes and handles `#` and `?`.
+- **Private**: no account, no ads, no tracking. It contacts only the sites of your links, plus GitHub when you install helper tools or click Check for updates.
 
-On first start the app offers to download yt-dlp, ffmpeg, deno and aria2 into your user folder. Settings and history are kept in your user folder too (if the classic version's settings file sits next to this program, it is picked up on first start).
+## Limitations
+- **Adult sites are not supported.** Their links are refused.
+- **Copy-protected (DRM) services such as Netflix or Spotify can't be downloaded.**
+- Only download content you own, that is licensed for reuse, or that you have permission to save.
+- Private, age-restricted or sign-in-only videos (and most Instagram links) need you to pick your browser under "Sign in with". Firefox works best.
+- YouTube sometimes blocks downloads. Click "Update yt-dlp" first; that fixes most errors.
+- **Not signed yet**: Windows may show a SmartScreen warning (More info > Run anyway) and Mac asks you to right-click > Open. Free signing for Windows has been applied for.
+- **Updates**: About > Check for updates > Update now works on Windows and Linux. On Mac, download the new version yourself. Nothing is checked or downloaded in the background.
+- Linux is x64 only. The Mac apps have not been tested on a real Mac yet.
 
-Preview: tested on Linux; the Windows build comes from the same code but has had little testing on Windows. Please report problems as issues. The classic PowerShell version keeps working and updating as before.
+## New in 2026.12.4
+- **Text size**: palette button, or Ctrl + / Ctrl - / Ctrl 0. On a short laptop screen the window now starts smaller by itself, so the file list is no longer squeezed.
+- Updates only when you ask (nothing automatic), and the update check now also sees pre-releases.
+- If you are on 2026.12.1 or 2026.12.2, install this version by hand once; after that Update now works.
 
-Code signing policy: free code signing provided by SignPath.io, certificate by SignPath Foundation (applied for; Windows downloads are not signed yet). Roles and privacy statement: see the README.
+The classic PowerShell version keeps working and updating as before. Please report problems as issues.
+
+Code signing policy: free code signing provided by SignPath.io, certificate by SignPath Foundation (applied for; downloads are not signed yet). Roles and privacy statement: see the README.
