@@ -44,7 +44,8 @@ No installer and no PowerShell. On first start the app offers to download its he
 
 ## Privacy
 No account, no ads, no tracking. The app only connects to the sites of the links you add (plus their
-icons for the header) and to GitHub / gyan.dev when installing or updating the helper tools.
+icons for the header) and to GitHub / gyan.dev when installing or updating the helper tools or when you click Check for updates.
+Nothing is checked or downloaded in the background.
 
 ## Code signing policy
 Windows downloads are planned to be signed once the project is accepted by SignPath Foundation (not signed yet).
