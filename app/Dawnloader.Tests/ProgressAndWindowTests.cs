@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using Dawnloader;
@@ -78,6 +79,63 @@ namespace Dawnloader.Tests
             Assert.True(w.ZoomPercent < 100);
             w.Height = 1000; Fake.Wait(() => false, 1);                                 // and taller again: back to normal size
             Assert.Equal(100, w.ZoomPercent);
+            w.Close();
+        }
+
+        [AvaloniaFact]
+        public void TheScaledAreaAlwaysGivesItsContentTheWindowSizeDividedByTheZoom()
+        {
+            var child = new AnchorCanvas { DesignWidth = 940, DesignHeight = 840, MinDesign = new Size(920, 780) };
+            var host = new ScaleHost { Child = child, Zoom = 0.95 };
+            var win = new Window { Content = host, Width = 940, Height = 840 }; win.Show();
+            foreach (var h in new[] { 840.0, 766.0, 700.0, 840.0, 780.0, 766.0 })           // the window is shrunk and grown again, as at start-up
+            {
+                win.Height = h; Fake.Wait(() => false, 1); win.UpdateLayout();
+                Assert.InRange(child.Bounds.Width, 940 / 0.95 - 1, 940 / 0.95 + 1); Assert.InRange(child.Bounds.Height, host.Bounds.Height / 0.95 - 1, host.Bounds.Height / 0.95 + 1);   // (layout rounding)
+                Assert.True(host.Bounds.Height <= h + 0.5);
+            }
+            host.Zoom = 1; win.UpdateLayout(); Assert.InRange(child.Bounds.Width, 939, 941);
+            win.Close();
+        }
+
+        [AvaloniaFact]
+        public void TheDownloadButtonIsReallyDrawnAtTheBottomOfAShortWindow()
+        {
+            Fake.Setup(Fake.NewDir("notools"));
+            var w = new MainWindow { MinHeight = 0, Width = 940, Height = 766 }; w.Show(); Fake.Wait(() => false, 1); w.UpdateLayout();
+            var btn = w.GetVisualDescendants().OfType<FlatButton>().First(b => b.Text == "Download");
+            var c = btn.TranslatePoint(new Point(btn.Bounds.Width * 0.15, btn.Bounds.Height - 6), w).Value;   // near its bottom edge, left of the label
+            using (var frame = w.CaptureRenderedFrame())
+            using (var fb = frame.Lock())
+            {
+                int x = (int)c.X, y = (int)c.Y; Assert.True(y < fb.Size.Height && x < fb.Size.Width, "outside the picture: " + c);
+                var px = System.Runtime.InteropServices.Marshal.ReadInt32(fb.Address, y * fb.RowBytes + x * 4);
+                bool bgra = fb.Format == Avalonia.Platform.PixelFormat.Bgra8888;
+                int r = bgra ? (px >> 16) & 255 : px & 255, g = (px >> 8) & 255, b = bgra ? px & 255 : (px >> 16) & 255;
+                Assert.True(r < 140 && b > 150, "the button's colour was expected, got " + r + "," + g + "," + b);   // the dark blue of the button, not the pale window background
+            }
+            w.Close();
+        }
+
+        [AvaloniaTheory]
+        [InlineData(940, 766)]    // a 1080p laptop at 125 %: the window gets this much after the taskbar
+        [InlineData(940, 700)]
+        [InlineData(920, 780)]
+        [InlineData(1100, 760)]
+        public void NothingIsCutOffTheTopOrBottomOfAShortWindow(double width, double height)
+        {
+            Fake.Setup(Fake.NewDir("notools"));
+            var w = new MainWindow { MinHeight = 0, MinWidth = 0, Width = width, Height = height }; w.Show(); Fake.Wait(() => false, 1); w.UpdateLayout();
+            var client = w.ClientSize;
+            var download = w.GetVisualDescendants().OfType<FlatButton>().First(b => b.Text == "Download");
+            var bottom = download.TranslatePoint(new Point(0, download.Bounds.Height), w).Value;
+            var header = w.GetVisualDescendants().OfType<HeaderPanel>().First();
+            var top = header.TranslatePoint(new Point(0, 0), w).Value;
+            var card = w.GetVisualDescendants().OfType<Card>().Last();
+            var cardRight = card.TranslatePoint(new Point(card.Bounds.Width, 0), w).Value;
+            Assert.True(top.Y >= -0.5, "header top " + top.Y);
+            Assert.True(bottom.Y <= client.Height + 0.5, "Download bottom " + bottom.Y + " of " + client.Height);
+            Assert.True(cardRight.X <= client.Width + 0.5 && cardRight.X >= client.Width * 0.9, "cards end at " + cardRight.X + " of " + client.Width);   // and they use the width
             w.Close();
         }
 

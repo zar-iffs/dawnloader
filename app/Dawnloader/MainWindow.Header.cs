@@ -74,7 +74,7 @@ namespace Dawnloader
             double hh = !double.IsNaN(realHeight) && realHeight > 0 ? realHeight : WindowState == WindowState.Normal && !double.IsNaN(Height) ? Height : ClientSize.Height;
             ZoomPercent = zoomSetting == 0 ? AutoZoom(hh) : zoomSetting;
             double s = ZoomPercent / 100.0;
-            zoomHost.LayoutTransform = new Avalonia.Media.ScaleTransform(s, s);
+            zoomHost.Zoom = s;
             MinWidth = Math.Min(920 * s, fitW); MinHeight = Math.Min(780 * s, fitH);
         }
         void StepZoom(int dir)

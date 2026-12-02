@@ -15,6 +15,7 @@ namespace Dawnloader.Ui
 
         // size the child positions were designed for
         public double DesignWidth, DesignHeight;
+        public Size MinDesign;   // the smallest size this panel's content can be squeezed to (0 = it always asks for its design size); lets a window scaled by the text size use a shorter or narrower area
 
         static AnchorCanvas()
         {
@@ -50,6 +51,8 @@ namespace Dawnloader.Ui
         {
             var s = new Size(double.IsInfinity(avail.Width) ? DesignWidth : avail.Width, double.IsInfinity(avail.Height) ? DesignHeight : avail.Height);
             foreach (var c in Children) { var r = Place(c, s); c.Measure(r.Size); }
+            if (MinDesign.Width > 0 && MinDesign.Height > 0 && !double.IsInfinity(avail.Width) && !double.IsInfinity(avail.Height))
+                return new Size(Math.Max(MinDesign.Width, avail.Width), Math.Max(MinDesign.Height, avail.Height));   // all it is offered, never less than the minimum: a scaled window then fills its area exactly
             return new Size(DesignWidth, DesignHeight);
         }
 

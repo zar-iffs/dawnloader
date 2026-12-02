@@ -21,7 +21,7 @@ namespace Dawnloader
         readonly List<Action> recolor = new List<Action>();
 
         AnchorCanvas root, footer;
-        LayoutTransformControl zoomHost;
+        ScaleHost zoomHost;
         HeaderPanel header; SiteStrip sites; TextBlock lblTitle, lblTools;
         FlatButton btnUpdate, btnSkin, btnAbout, btnDownload, btnCancel, btnLog, btnPaste, btnClear, btnOpen, btnBrowse, btnWhole;
         Bar bar; TextBlock lblStatus, lblSummary;
@@ -116,8 +116,8 @@ namespace Dawnloader
         // ---------------- layout
         void Build()
         {
-            root = new AnchorCanvas { DesignWidth = W, DesignHeight = H };
-            zoomHost = new LayoutTransformControl { Child = root };   // scales the whole window; the layout is then given more or less room
+            root = new AnchorCanvas { DesignWidth = W, DesignHeight = H, MinDesign = new Size(920, 780) };
+            zoomHost = new ScaleHost { Child = root };   // scales the whole window; the layout is then given more or less room
             Content = zoomHost;
 
             // header
