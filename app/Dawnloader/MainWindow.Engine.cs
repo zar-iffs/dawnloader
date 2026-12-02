@@ -62,7 +62,7 @@ namespace Dawnloader
             LoadFavicons();
             Opened += (s, e) =>
             {
-                FitToScreen();
+                FitToScreen(); RefreshZoom();   // (when no screen is known FitToScreen does nothing, so the size is set here too)
                 Engine.CheckVersion(age =>
                 {
                     if (age > 30) SetStatus("yt-dlp is " + age + " days old - click Update yt-dlp (top right) to avoid download errors.", "warn");
@@ -97,6 +97,7 @@ namespace Dawnloader
             cookiesFilePath = s.CookieFile ?? "";
             cbCookies.SelectedIndex = s.Cookies;
             ckSubs.IsChecked = s.Subs; ckChapters.IsChecked = s.SplitChapters; ckThumb.IsChecked = s.Thumb; ckCatch.IsChecked = s.Catch;
+            zoomSetting = s.Zoom; RefreshZoom();
             ckExact.IsChecked = false;      // Exact is never remembered: it starts off every run
         }
 
@@ -109,6 +110,7 @@ namespace Dawnloader
             s.Cookies = cbCookies.SelectedIndex; s.CookieFile = cookiesFilePath;
             s.Subs = ckSubs.IsChecked == true; s.SplitChapters = ckChapters.IsChecked == true; s.Thumb = ckThumb.IsChecked == true; s.Catch = ckCatch.IsChecked == true;
             if (skinChosen) s.Skin = Skins.Cur.Name;
+            s.Zoom = zoomSetting;
             s.Save();
         }
 

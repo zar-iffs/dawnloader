@@ -31,8 +31,61 @@ namespace Dawnloader
                 var mi = MenuItem((name == Skins.Cur.Name ? "✓  " : "     ") + name, () => ChangeSkin(name));
                 mi.IsEnabled = !busy; m.Items.Add(mi);
             }
+            m.Items.Add(new Separator());
+            m.Items.Add(new MenuItem { Header = "Text size (Ctrl +  /  Ctrl -)", IsEnabled = false, FontSize = Ty.Body });
+            m.Items.Add(MenuItem((ZoomIsAuto ? "✓  " : "     ") + "Automatic (fits your screen)", () => SetZoom(0)));
+            foreach (var z in ZoomSteps)
+            {
+                int pct = z;
+                m.Items.Add(MenuItem((!ZoomIsAuto && ZoomPercent == pct ? "✓  " : "     ") + pct + " %" + (pct == 100 ? "  (normal)" : ""), () => SetZoom(pct)));
+            }
             m.PlacementTarget = btnSkin; m.Placement = PlacementMode.BottomEdgeAlignedRight;
             m.Open(btnSkin);
+        }
+
+        // ---------------- text size: the whole window scales, so a short laptop screen can show more of the list
+        public static readonly int[] ZoomSteps = { 80, 90, 100, 110, 125 };
+        // the size a window of this height starts at: normal when it has room, a little smaller when it is short (never below 80 %)
+        public static int AutoZoom(double windowHeight)
+        {
+            if (windowHeight >= 800) return 100;
+            return Math.Max(80, (int)Math.Floor(windowHeight / 800 * 100 / 5) * 5);
+        }
+        int zoomSetting;                  // 0 = automatic
+        double fitW = double.MaxValue, fitH = double.MaxValue;   // the screen's usable size, so a larger size cannot demand a window bigger than the screen
+        public int ZoomPercent { get; private set; }
+        public bool ZoomIsAuto { get { return zoomSetting == 0; } }
+        public double LogicalHeight { get { return root.Bounds.Height; } }   // the height the layout actually gets, after scaling
+        public void SetZoom(int percent)
+        {
+            zoomSetting = percent <= 0 ? 0 : Math.Max(70, Math.Min(150, percent));
+            RefreshZoom(); SaveSettings();
+        }
+        void RefreshZoom()
+        {
+            // the window height as asked for (the real one is applied a moment later); a maximized window reports its real height
+            double hh = WindowState == WindowState.Normal && !double.IsNaN(Height) ? Height : ClientSize.Height;
+            ZoomPercent = zoomSetting == 0 ? AutoZoom(hh) : zoomSetting;
+            double s = ZoomPercent / 100.0;
+            zoomHost.LayoutTransform = new Avalonia.Media.ScaleTransform(s, s);
+            MinWidth = Math.Min(920 * s, fitW); MinHeight = Math.Min(780 * s, fitH);
+        }
+        void StepZoom(int dir)
+        {
+            int cur = ZoomPercent, next = cur;
+            if (dir > 0) { foreach (var z in ZoomSteps) if (z > cur) { next = z; break; } }
+            else { for (int i = ZoomSteps.Length - 1; i >= 0; i--) if (ZoomSteps[i] < cur) { next = ZoomSteps[i]; break; } }
+            if (next != cur) SetZoom(next);
+        }
+        protected override void OnKeyDown(Avalonia.Input.KeyEventArgs e)
+        {
+            if ((e.KeyModifiers & Avalonia.Input.KeyModifiers.Control) != 0)
+            {
+                if (e.Key == Avalonia.Input.Key.OemPlus || e.Key == Avalonia.Input.Key.Add) { StepZoom(1); e.Handled = true; }
+                else if (e.Key == Avalonia.Input.Key.OemMinus || e.Key == Avalonia.Input.Key.Subtract) { StepZoom(-1); e.Handled = true; }
+                else if (e.Key == Avalonia.Input.Key.D0 || e.Key == Avalonia.Input.Key.NumPad0) { SetZoom(0); e.Handled = true; }
+            }
+            if (!e.Handled) base.OnKeyDown(e);
         }
 
         bool skinChosen;   // only a skin the person picked is remembered, so the default can still change for everyone else
@@ -65,9 +118,10 @@ namespace Dawnloader
                 double s = sc.Scaling, chrome = FrameSize.HasValue ? Math.Max(0, FrameSize.Value.Height - ClientSize.Height) : 32, side = FrameSize.HasValue ? Math.Max(0, FrameSize.Value.Width - ClientSize.Width) : 0;
                 var wa = sc.WorkingArea; double w, h, mw, mh;
                 FitToScreen(wa.Width / s - side, wa.Height / s - chrome, out w, out h, out mw, out mh);
-                MinWidth = mw; MinHeight = mh;
+                fitW = wa.Width / s - side - 12; fitH = wa.Height / s - chrome - 12;   // the most a window may ask for on this screen
                 if (Width > w) Width = w;
                 if (Height > h) Height = h;
+                RefreshZoom();
                 int pw = (int)Math.Round((Width + side) * s), ph = (int)Math.Round((Height + chrome) * s);   // keep the whole window on the screen
                 int x = Math.Max(wa.X, Math.Min(Position.X, wa.Right - pw)), y = Math.Max(wa.Y, Math.Min(Position.Y, wa.Bottom - ph));
                 if (x != Position.X || y != Position.Y) Position = new PixelPoint(x, y);

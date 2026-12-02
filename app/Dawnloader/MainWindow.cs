@@ -21,6 +21,7 @@ namespace Dawnloader
         readonly List<Action> recolor = new List<Action>();
 
         AnchorCanvas root, footer;
+        LayoutTransformControl zoomHost;
         HeaderPanel header; SiteStrip sites; TextBlock lblTitle, lblTools;
         FlatButton btnUpdate, btnSkin, btnAbout, btnDownload, btnCancel, btnLog, btnPaste, btnClear, btnOpen, btnBrowse, btnWhole;
         Bar bar; TextBlock lblStatus, lblSummary;
@@ -115,7 +116,8 @@ namespace Dawnloader
         void Build()
         {
             root = new AnchorCanvas { DesignWidth = W, DesignHeight = H };
-            Content = root;
+            zoomHost = new LayoutTransformControl { Child = root };   // scales the whole window; the layout is then given more or less room
+            Content = zoomHost;
 
             // header
             header = root.Put(new HeaderPanel { DesignWidth = W, DesignHeight = 72 }, 0, 0, W, 72, Anchor.TopLR);
@@ -128,7 +130,7 @@ namespace Dawnloader
             sites.MoreClicked += () => ShowSites();
             btnUpdate = Btn("Update yt-dlp", "refresh", 3);
             btnSkin = Btn("", "palette", 3); btnAbout = Btn("", "info", 3);
-            ToolTip.SetTip(btnSkin, "Skin - change how Dawnloader looks"); ToolTip.SetTip(btnAbout, "About Dawnloader");
+            ToolTip.SetTip(btnSkin, "Skin and text size"); ToolTip.SetTip(btnAbout, "About Dawnloader");
             btnSkin.Click += () => ShowSkinMenu(); btnAbout.Click += () => ShowAbout();
             btnUpdate.Click += () => UpdateOrInstall();
             lblTools = L("", Ty.Small, false, k => k.HeadSub);
