@@ -1,41 +1,50 @@
 # Dawnloader
 
-One-click Windows downloader for video and audio from YouTube, TikTok, Instagram, Facebook, X,
-Google Drive and 1000+ other sites (adult sites are blocked). A PowerShell launcher plus a WinForms window (C#) around
-yt-dlp / ffmpeg / deno / aria2. Nothing is uploaded anywhere; everything runs on your PC.
+**Paste links, pick the quality, click Download.** A free, open-source video and audio downloader for **Windows, Linux and Mac**, built around
+yt-dlp, ffmpeg, deno and aria2. It works with YouTube, TikTok, Instagram, Facebook, X, Google Drive and 1000+ other sites (adult sites are not supported).
+Nothing is uploaded anywhere; everything runs on your computer. No account, no ads, no tracking.
 
-![Dawnloader](docs/screens/dawnloader-crimson.png)
+![Dawnloader](docs/screens/dawnloader-app-glass.png)
+<sub>Screenshots: the Linux build with sample links. The Windows and Mac windows look the same.</sub>
 
-## Features
-- **Clip a part** - drag the handles or type start/end times; the video is fetched at full speed and your clip is cut on your PC (instant, or frame-exact with "Exact")
-- Paste links (or turn on "Catch copied links") and see title, length and estimated size before downloading
-- Video (quality + MP4/MKV/WEBM) or audio only (MP3, M4A, OPUS, FLAC, WAV or original)
-- Playlists, Google Drive files and folders (including private ones), direct links
-- Skips what you already downloaded; row icons to clip, re-download, show in folder or remove
-- One-click fixes in the list (Update yt-dlp, Use Firefox sign-in, Retry)
-- Sign in with your browser's saved login only when a link needs it
-- Five skins: Crimson, Midnight, Glass, Sunrise, Forest (Glass shown below)
+## Download
+Get the newest version from the **[Releases page](https://github.com/zar-iffs/dawnloader/releases/latest)**:
 
-![Glass skin](docs/screens/dawnloader-glass.png)
+| System | File | Run it |
+|---|---|---|
+| Windows | `Dawnloader-<version>-windows.zip` | unzip, run `Dawnloader.exe` |
+| Linux (x64) | `Dawnloader-<version>-linux-x64.tar.gz` | extract, run `Dawnloader/Dawnloader` |
+| Mac (Apple silicon / Intel) | `Dawnloader-<version>-mac-arm64.zip` / `-mac-x64.zip` | unzip, right-click `Dawnloader.app` > Open the first time |
 
-## Use
-Download [`releases/Dawnloader-2026.11.zip`](releases/Dawnloader-2026.11.zip), extract it, and double-click `Start Dawnloader.bat`
-(or keep `dist/Dawnloader.ps1` and `Start Dawnloader.bat` together in one folder).
-On first run the app offers to download yt-dlp, ffmpeg, deno and aria2 (~185 MB, no admin) into
-`%LOCALAPPDATA%\Dawnloader\tools`.
+No installer and no PowerShell. On first start the app offers to download its helper tools (yt-dlp, ffmpeg, deno, aria2, about 185 MB) into your user folder; no admin rights needed.
 
-## New cross-platform app (Windows, Mac, Linux) - preview
-A single self-contained app (no PowerShell, nothing to install) is in `app/`; builds are produced by GitHub Actions
-(Actions > Build cross-platform app > artifacts). It updates itself on Windows and Linux; on Mac download new versions yourself.
-New there: **Split into chapters** for audio (podcasts and long mixes become one file per chapter) and **Shut down when finished**.
-The Mac build is unsigned: unzip, then right-click `Dawnloader.app` > Open once (or run `xattr -dr com.apple.quarantine Dawnloader.app`).
+- **Not signed yet:** Windows may show a SmartScreen warning (More info > Run anyway), and Mac asks you to right-click > Open once (or run `xattr -dr com.apple.quarantine Dawnloader.app`). Free signing for Windows has been applied for.
+- **Updating:** open About (the **i** button) > Check for updates > Update now. It works on Windows and Linux; on Mac, download the new version yourself. Nothing is checked or downloaded in the background.
+
+## What it does
+- **Paste links** (or turn on "Catch copied links") and see each title, length and estimated size before downloading. Playlists and Google Drive files and folders (including private ones) work too.
+- **Video or audio only:** quality up to 4K, MP4 / MKV / WEBM, or MP3 / M4A / OPUS / FLAC / WAV / original audio.
+- **Clip a part:** drag the handles or type start and end times; instant, or frame-exact with "Exact".
+- **Split into chapters** (audio): a podcast or long mix with chapters becomes one file per chapter, in a folder.
+- English subtitles, cover art and title tags, skips what you already downloaded, one-click fixes in the list (Update yt-dlp, Use Firefox sign-in, Retry).
+- **Sign in with your browser's saved login** only when a link needs it (private or age-restricted videos).
+- **Shut down when finished:** a 60-second countdown with Cancel; skipped if anything failed.
+- Five skins (Crimson, Midnight, Glass, Ocean, Forest) and an adjustable text size (palette button, or Ctrl + / Ctrl - / Ctrl 0); the window fits small laptop screens.
+
+![Audio only, Forest skin](docs/screens/dawnloader-app-forest-audio.png)
+![Midnight skin](docs/screens/dawnloader-app-midnight.png)
+
+## Limitations
+- **Adult sites are not supported;** their links are refused.
+- **Copy-protected (DRM) services such as Netflix or Spotify can't be downloaded.**
+- Only download content you own, that is licensed for reuse, or that you have permission to save.
+- Private, age-restricted or sign-in-only videos (and most Instagram links) need a browser chosen under "Sign in with"; Firefox works best.
+- YouTube sometimes blocks downloads; click "Update yt-dlp" first, which fixes most errors.
+- Linux builds are x64 only. The Mac builds have not been tested on a real Mac yet.
 
 ## Privacy
 No account, no ads, no tracking. The app only connects to the sites of the links you add (plus their
 icons for the header) and to GitHub / gyan.dev when installing or updating the helper tools.
-To update later: open About (the i button) and click Check for updates. The old script is kept as `Dawnloader.ps1.bak`.
-
-Settings sit next to `Dawnloader.ps1`; download history and cached icons are in `%LOCALAPPDATA%\Dawnloader`.
 
 ## Code signing policy
 Windows downloads are planned to be signed once the project is accepted by SignPath Foundation (not signed yet).
@@ -45,10 +54,17 @@ Free code signing provided by [SignPath.io](https://signpath.io), certificate by
 - **What is signed:** only Windows programs built from this repository by GitHub Actions. The helper tools Dawnloader downloads later (yt-dlp, ffmpeg, deno, aria2) are not part of the download and are not signed by this project.
 - **Privacy:** this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. See [Privacy](#privacy).
 
-## Develop
-    python3 tools/build.py        # src/ytd.cs + src/launcher.template.ps1 -> dist/Dawnloader.ps1
+## Classic Windows version
+The original PowerShell + WinForms version (Windows only) keeps working and updating as before. Download [`releases/Dawnloader-2026.11.zip`](releases/Dawnloader-2026.11.zip),
+extract it and double-click `Start Dawnloader.bat` (or keep `dist/Dawnloader.ps1` and `Start Dawnloader.bat` together in one folder).
+Its settings sit next to `Dawnloader.ps1`; history and cached icons are in `%LOCALAPPDATA%\Dawnloader`.
 
-See `CLAUDE.md` for architecture, constraints and the test setup.
+![Classic version](docs/screens/dawnloader-crimson.png)
+
+## Develop
+- **App (Windows, Linux, Mac):** .NET 8 and Avalonia, in `app/`. Build with `dotnet build app/Dawnloader.sln`, test with `dotnet test app/Dawnloader.sln`, package with `tools/package.sh <win-x64|linux-x64|osx-arm64|osx-x64>`.
+  Releases are built by GitHub Actions (`.github/workflows/release.yml`). Plan and notes: `docs/cross-platform.md`.
+- **Classic version:** `python3 tools/build.py` turns `src/ytd.cs` and `src/launcher.template.ps1` into `dist/Dawnloader.ps1`. See `CLAUDE.md` for its constraints and test setup.
 
 ## Disclaimer
 For downloading content you own, that is licensed for reuse, or that you have permission to save.
