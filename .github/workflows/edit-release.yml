@@ -1,0 +1,25 @@
+name: Edit release
+# Updates an existing release's description and title from docs/release-notes-preview.md, and can turn a pre-release into a full (latest) release.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag, e.g. v2026.12.4'
+        required: true
+      prerelease:
+        description: 'Keep it marked as a pre-release?'
+        type: boolean
+        default: false
+permissions:
+  contents: write
+jobs:
+  edit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ inputs.prerelease }}" = "true" ]; then pre="--prerelease"; else pre="--prerelease=false --latest"; fi
+          gh release edit "${{ inputs.tag }}" --title "Dawnloader ${{ inputs.tag }}" --notes-file docs/release-notes-preview.md $pre
