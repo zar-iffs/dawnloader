@@ -1,9 +1,9 @@
 **Dawnloader** - paste links, pick quality, click Download. One free, open-source app for **Windows, Linux and Mac**.
 
 ## Downloads (pick yours)
-- **Windows**: `Dawnloader-2026.12.8-windows.zip` - unzip, run `Dawnloader.exe`
-- **Linux (x64)**: `Dawnloader-2026.12.8-linux-x64.tar.gz` - extract, run `Dawnloader/Dawnloader`
-- **Mac**: `Dawnloader-2026.12.8-mac-arm64.zip` (Apple silicon) or `-mac-x64.zip` (Intel) - unzip, right-click Dawnloader > Open the first time
+- **Windows**: `Dawnloader-2026.12.9-windows.zip` - unzip, run `Dawnloader.exe`
+- **Linux (x64)**: `Dawnloader-2026.12.9-linux-x64.tar.gz` - extract, run `Dawnloader/Dawnloader`
+- **Mac**: not built for this release; use the Mac files from an earlier release (2026.12.6 has Intel).
 
 On first start the app offers to download its helper tools (yt-dlp, ffmpeg, deno, aria2) into your user folder. No admin rights needed.
 
@@ -27,13 +27,20 @@ On first start the app offers to download its helper tools (yt-dlp, ffmpeg, deno
 - **Updates**: About > Check for updates > Update now works on Windows and Linux. On Mac, download the new version yourself. Nothing is checked or downloaded in the background.
 - Linux is x64 only. The Mac apps have not been tested on a real Mac yet.
 
-## New in 2026.12.8
-- **Fixed the window being cut off at the top and bottom when it opens.** The whole window, including the Download button, now fits on laptop screens without maximising first.
-- Since 2026.12.7: one progress and time left for picture plus sound, split progress, window opens centred, tidier About row.
+## New in 2026.12.9
+- **Only the chapters you tick are downloaded.** Before, the whole video came down and the other chapters were thrown away; now just the chosen parts are fetched, which is much faster for a long podcast. (If a site refuses, Dawnloader falls back to the old way by itself.)
+- **Pause and Resume** while downloading; Resume carries on from where it stopped.
+- **Stop just one link:** the square on a row skips that link and the others carry on.
+- **Retry failed:** one button runs again only the links that failed or were cancelled.
+- **Drag and drop** links, or a .txt file of links, onto the window.
+- **A pop-up when the downloads finish** while you are in another window.
+- **New versions are announced:** once a day at start Dawnloader looks up the newest version number and says so in the status line (turn off in About). Nothing is downloaded until you click Update now.
+- **Install with Scoop:** `scoop bucket add dawnloader https://github.com/zar-iffs/dawnloader` then `scoop install dawnloader`.
+- Fixed in 2026.12.8: the window is no longer cut off at the top and bottom when it opens.
 - Earlier: choose which chapters to download (2026.12.6); split chapters for video (2026.12.5).
-- Earlier in 2026.12.4: text size (palette button, or Ctrl + / Ctrl - / Ctrl 0) with a smaller automatic size on short screens, and updates only when you ask.
+- Earlier in 2026.12.4: text size (palette button, or Ctrl + / Ctrl - / Ctrl 0) with a smaller automatic size on short screens.
 - If you are on 2026.12.1 or 2026.12.2, install this version by hand once; after that Update now works.
 
 Please report problems as issues.
 
-Code signing policy: free code signing provided by SignPath.io, certificate by SignPath Foundation (applied for; downloads are not signed yet). Roles and privacy statement: see the README.
+The downloads are not code-signed yet, so Windows may show a SmartScreen warning (More info > Run anyway).

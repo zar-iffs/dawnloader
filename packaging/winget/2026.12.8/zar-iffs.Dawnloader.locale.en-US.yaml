@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
+PackageIdentifier: zar-iffs.Dawnloader
+PackageVersion: 2026.12.8
+PackageLocale: en-US
+Publisher: zar-iffs
+PublisherUrl: https://github.com/zar-iffs
+PackageName: Dawnloader
+PackageUrl: https://github.com/zar-iffs/dawnloader
+License: MIT
+LicenseUrl: https://github.com/zar-iffs/dawnloader/blob/main/LICENSE
+ShortDescription: One-click video and audio downloader for YouTube and 1000+ sites
+Description: Paste links, pick quality, click Download. Video or audio only, up to 4K, MP4/MKV/WEBM or MP3/M4A/OPUS/FLAC/WAV, playlists, clips, chapters, subtitles. Built on yt-dlp and FFmpeg, which it installs into your user folder on first start. No account, no ads, no tracking.
+Tags:
+- downloader
+- youtube
+- yt-dlp
+- video
+- audio
+- podcast
+ReleaseNotesUrl: https://github.com/zar-iffs/dawnloader/releases/tag/v2026.12.8
+ManifestType: defaultLocale
+ManifestVersion: 1.9.0

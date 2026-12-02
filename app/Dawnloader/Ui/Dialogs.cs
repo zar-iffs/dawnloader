@@ -153,6 +153,8 @@ namespace Dawnloader.Ui
                 upd.IsEnabled = false; say("Checking GitHub...", k.Muted);
                 var r = await Updates.Check();
                 if (r.Error != null) { upd.IsEnabled = true; say(r.Error.Contains("404") ? "No release is published on GitHub yet." : "Couldn't reach GitHub. Check your internet connection and try again.", k.Bad); }
+                else if (r.Newer && SelfUpdate.ManagedBy() != null)
+                { upd.IsEnabled = true; say("Version " + r.Latest + " is available (you have " + AppInfo.Version + "). You installed Dawnloader with " + SelfUpdate.ManagedBy() + ", so update it there: " + SelfUpdate.UpdateCommand(SelfUpdate.ManagedBy()), k.Ok); }
                 else if (r.Newer && r.AssetUrl != null && SelfUpdate.CanReplace(out selfExe))
                 { upd.IsEnabled = true; offer = r; upd.Text = "Update now"; say("Version " + r.Latest + " is available (you have " + AppInfo.Version + "). Update now downloads it and restarts Dawnloader.", k.Ok); }
                 else if (r.Newer) { upd.IsEnabled = true; toDownloadPage(r); say("Version " + r.Latest + " is available (you have " + AppInfo.Version + "). Download it, then replace this app with it.", k.Ok); }
@@ -318,7 +320,7 @@ namespace Dawnloader.Ui
             }
             var sv = new ScrollViewer { Content = rows, Height = Math.Min(320, 30 * Math.Max(3, it.ChapterList.Count) + 8), VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, Padding = new Thickness(4, 2, 12, 2) };
             Body.Children.Add(new Border { Child = sv, Background = new SolidColorBrush(k.Input), BorderBrush = new SolidColorBrush(k.Border), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 0, 0, 10) });
-            Para("The whole video is downloaded first, then the chapters you tick are saved as separate files in a folder. The others are discarded.", Ty.Small, false, k.Muted, 12);
+            Para("Only the chapters you tick are downloaded, each saved as its own file in a folder named after the video.", Ty.Small, false, k.Muted, 12);
 
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right };
             var cancel = new FlatButton("Cancel", "", 1) { Width = 110, Height = 38 }; ok = new FlatButton("Keep these", "", 0) { Width = 130, Height = 38 };

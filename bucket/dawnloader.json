@@ -1,0 +1,27 @@
+{
+    "version": "2026.12.8",
+    "description": "One-click video and audio downloader for YouTube and 1000+ sites",
+    "homepage": "https://github.com/zar-iffs/dawnloader",
+    "license": "MIT",
+    "notes": "Dawnloader installs its helper tools (yt-dlp, ffmpeg, deno, aria2) into your user folder the first time it starts.",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/zar-iffs/dawnloader/releases/download/v2026.12.8/Dawnloader-2026.12.8-windows.zip",
+            "hash": "5556b07a415dbd5216340af8a05c8461d12be2d322b508e266cac3354f513603"
+        }
+    },
+    "shortcuts": [
+        [
+            "Dawnloader.exe",
+            "Dawnloader"
+        ]
+    ],
+    "checkver": "github",
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/zar-iffs/dawnloader/releases/download/v$version/Dawnloader-$version-windows.zip"
+            }
+        }
+    }
+}

@@ -63,3 +63,13 @@ jobs:
               --title "Dawnloader ${{ inputs.tag }} - cross-platform" \
               --notes-file docs/release-notes-preview.md
           fi
+      - name: Update the Scoop and winget manifests (full releases only)
+        if: ${{ !inputs.prerelease }}
+        run: |
+          ver="${{ inputs.tag }}"; ver="${ver#v}"
+          python3 tools/update-manifests.py "$ver" "assets/Dawnloader-$ver-windows.zip"
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bucket packaging
+          if git diff --cached --quiet; then echo "manifests unchanged"; exit 0; fi
+          git commit -m "Scoop and winget manifests for $ver"
+          git fetch origin main && git rebase origin/main && git push origin HEAD:main

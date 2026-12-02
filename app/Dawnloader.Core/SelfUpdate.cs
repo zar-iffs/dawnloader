@@ -37,6 +37,20 @@ namespace Dawnloader.Core
         }
 
         // the program file to replace, or false when this copy can't update itself (Mac, a dev build, a read-only folder)
+        // installed with Scoop or winget? Then that tool keeps the app up to date, not Update now.
+        public static string ManagedBy(string exePath)
+        {
+            string p = (exePath ?? "").Replace('/', '\\').ToLowerInvariant();
+            if (p.Contains("\\scoop\\apps\\")) return "scoop";
+            if (p.Contains("\\microsoft\\winget\\packages\\")) return "winget";
+            return null;
+        }
+        public static string UpdateCommand(string manager)
+        {
+            return manager == "scoop" ? "scoop update dawnloader" : manager == "winget" ? "winget upgrade " + AppInfo.WingetId : null;
+        }
+        public static string ManagedBy() { return ManagedBy(Environment.GetEnvironmentVariable("DAWNLOADER_SELF_PATH") ?? Environment.ProcessPath); }
+
         public static bool CanReplace(out string exe)
         {
             exe = Environment.GetEnvironmentVariable("DAWNLOADER_SELF_PATH");   // for testing only
