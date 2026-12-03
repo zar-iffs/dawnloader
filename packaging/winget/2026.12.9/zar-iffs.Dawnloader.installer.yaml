@@ -9,6 +9,6 @@ NestedInstallerFiles:
 Installers:
 - Architecture: x64
   InstallerUrl: https://github.com/zar-iffs/dawnloader/releases/download/v2026.12.9/Dawnloader-2026.12.9-windows.zip
-  InstallerSha256: EF6A38B742D90DF3460F4E5A71C676F84FCD6961058E6737C2F7226FC40235CD
+  InstallerSha256: 7B99500E971C7BC453B4BC41F6A9B7DAE4D6E0186436E3FB6AB2E968BCCD9131
 ManifestType: installer
 ManifestVersion: 1.9.0
