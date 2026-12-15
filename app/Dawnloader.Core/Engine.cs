@@ -626,7 +626,7 @@ namespace Dawnloader.Core
                 a.Add("--split-chapters"); a.Add("-o");
                 a.Add((it.IsPlaylist ? "chapter:%(playlist_title|Single videos).80B/" : "chapter:") + "%(title).90B/%(section_number)02d - %(section_title).80B.%(ext)s");
             }
-            if (thumbOk) a.Add("--embed-thumbnail");
+            if (thumbOk && !Sections(it)) a.Add("--embed-thumbnail");   // not for chapter ranges: the cover step (mutagen) stalled on a range file; those keep their title tags
             if (o.Thumb) a.Add("--embed-metadata");
             if (it.UseCookies) CookieArgs(o, a);
             if (extractorArgs != null) { a.Add("--extractor-args"); a.Add(extractorArgs); }
