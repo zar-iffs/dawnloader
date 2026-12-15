@@ -628,7 +628,7 @@ namespace Dawnloader.Core
                 a.Add((it.IsPlaylist ? "chapter:%(playlist_title|Single videos).80B/" : "chapter:") + "%(title).90B/%(section_number)02d - %(section_title).80B.%(ext)s");
             }
             if (thumbOk && !Sections(it) && !CutPicks(it)) a.Add("--embed-thumbnail");   // no cover on a file that is only going to be cut up   // not for chapter ranges: the cover step (mutagen) stalled on a range file; those keep their title tags
-            if (o.Thumb) a.Add("--embed-metadata");
+            if (o.Thumb && !CutPicks(it)) a.Add("--embed-metadata");   // not on the whole video that is only going to be cut up (a full rewrite of a multi-GB file)
             if (it.UseCookies) CookieArgs(o, a);
             if (extractorArgs != null) { a.Add("--extractor-args"); a.Add(extractorArgs); }
             a.Add("--"); a.Add(it.Url);
@@ -861,7 +861,7 @@ namespace Dawnloader.Core
                 try
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(dest));
-                    var a = new List<string> { "-hide_banner", "-v", "error", "-y", "-ss", Num(ch.Start), "-i", whole, "-t", Num(Math.Max(1, ch.End - ch.Start)), "-map", "0", "-map_chapters", "-1", "-c", "copy" };
+                    var a = new List<string> { "-hide_banner", "-v", "error", "-y", "-ss", Num(ch.Start), "-i", whole, "-t", Num(Math.Max(1, ch.End - ch.Start)), "-map", "0", "-map_chapters", "-1", "-metadata", "title=" + (ch.Title == "" ? "Chapter " + no : ch.Title), "-c", "copy" };
                     if (ext != ".mkv" && ext != ".webm" && ext != ".mp3" && ext != ".opus" && ext != ".wav" && ext != ".flac") { a.Add("-movflags"); a.Add("+faststart"); }
                     a.Add(dest);
                     if (Ffmpeg != null && RunFf(a.ToArray(), null) == 0 && File.Exists(dest) && new FileInfo(dest).Length > 0)
