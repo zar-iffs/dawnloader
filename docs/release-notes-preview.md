@@ -1,9 +1,10 @@
 **Dawnloader** - paste links, pick quality, click Download. One free, open-source app for **Windows, Linux and Mac**.
 
 ## Downloads (pick yours)
-- **Windows**: `Dawnloader-2026.12.9-windows.zip` - unzip, run `Dawnloader.exe`
-- **Linux (x64)**: `Dawnloader-2026.12.9-linux-x64.tar.gz` - extract, run `Dawnloader/Dawnloader`
-- **Mac**: not built for this release; use the Mac files from an earlier release (2026.12.6 has Intel).
+- **Windows**: `Dawnloader-2026.12.10-windows.zip` - unzip, run `Dawnloader.exe`
+- **Linux (x64)**: `Dawnloader-2026.12.10-linux-x64.tar.gz` - extract, run `Dawnloader/Dawnloader`
+- **Mac**: `Dawnloader-2026.12.10-mac-arm64.zip` (Apple silicon) or `-mac-x64.zip` (Intel) - unzip, right-click Dawnloader > Open the first time
+- **Windows with Scoop**: `scoop bucket add dawnloader https://github.com/zar-iffs/dawnloader` then `scoop install dawnloader`
 
 On first start the app offers to download its helper tools (yt-dlp, ffmpeg, deno, aria2) into your user folder. No admin rights needed.
 
@@ -23,11 +24,12 @@ On first start the app offers to download its helper tools (yt-dlp, ffmpeg, deno
 - Only download content you own, that is licensed for reuse, or that you have permission to save.
 - Private, age-restricted or sign-in-only videos (and most Instagram links) need you to pick your browser under "Sign in with". Firefox works best.
 - YouTube sometimes blocks downloads. Click "Update yt-dlp" first; that fixes most errors.
-- **Not signed yet**: Windows may show a SmartScreen warning (More info > Run anyway) and Mac asks you to right-click > Open. Free signing for Windows has been applied for.
-- **Updates**: About > Check for updates > Update now works on Windows and Linux. On Mac, download the new version yourself. Nothing is checked or downloaded in the background.
+- **Not signed yet**: Windows may show a SmartScreen warning (More info > Run anyway) and Mac asks you to right-click > Open. Code signing is planned.
+- **Updates**: once a day at start the app looks up the newest version number and tells you (switch in About). Nothing is downloaded until you click Update now (Windows and Linux; on Mac, download the new version yourself). Installed with Scoop: `scoop update dawnloader`.
 - Linux is x64 only. The Mac apps have not been tested on a real Mac yet.
 
-## New in 2026.12.9
+## New in 2026.12.10
+- **The time left is always visible while downloading.** It was being cut off by the narrow Status column and by long titles. The row now reads e.g. "Chapter 2/6 · 45% · 3 min left", and the bottom line starts with the progress and time left, then the title.
 - **Only the chapters you tick are downloaded.** Before, the whole video came down and the other chapters were thrown away; now just the chosen parts are fetched, which is much faster for a long podcast. (If a site refuses, Dawnloader falls back to the old way by itself.)
 - **Pause and Resume** while downloading; Resume carries on from where it stopped.
 - **Stop just one link:** the square on a row skips that link and the others carry on.

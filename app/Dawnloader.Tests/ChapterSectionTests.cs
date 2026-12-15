@@ -63,5 +63,20 @@ namespace Dawnloader.Tests
             }
             finally { Environment.SetEnvironmentVariable("FAKE_RATE", null); Environment.SetEnvironmentVariable("FAKE_NOSECTIONS", null); }
         }
+        [AvaloniaFact]
+        public void TheRowStatusIsShortEnoughForTheNarrowColumnAndTheBottomLineStartsWithProgress()
+        {
+            string outDir; var w = Ready(VideoPodcast, out outDir); var it = w.Engine.Items[0];
+            w.Engine.SetChapters(it, new[] { 1, 2 });
+            string rowSeen = null, lineSeen = null;
+            w.ClickDownload();
+            Fake.Wait(() => { var st = it.Status ?? ""; if (st.Contains("left") && st.Contains("%")) { rowSeen = st; lineSeen = w.StatusText; return true; } return it.Done; }, 60);
+            Assert.NotNull(rowSeen);
+            Assert.True(rowSeen.Length <= 32, "too long for the Status column: " + rowSeen);
+            Assert.StartsWith("Chapter ", rowSeen);
+            Assert.Matches(@"^Downloading 1 of 1  ·  \d+%  ·  chapter \d of 2  ·  .* left  ·  ", lineSeen);
+            Assert.True(Fake.Wait(() => it.Done, 60), it.Status);
+            w.Close(); Environment.SetEnvironmentVariable("FAKE_RATE", null);
+        }
     }
 }

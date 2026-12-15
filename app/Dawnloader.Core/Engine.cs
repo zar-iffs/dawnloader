@@ -659,7 +659,7 @@ namespace Dawnloader.Core
                     SetItemStatus(it, (it.FastClip ? "Full video " : "Downloading ") + shown + "%" + pl + (eta != "" ? "  ·  " + eta + " left" : ""), "run");
                 double frac = plCount > 0 ? ((plIdx - 1) + prog.Fraction) / plCount : prog.Fraction;
                 Bar((dlIndex + frac * DlShare) / queue.Count);
-                Say("Downloading " + (dlIndex + 1) + " of " + queue.Count + ": " + it.Title + "  ·  " + spd + "  ·  " + ar.Groups[4].Value + " connections" + (eta != "" ? "  ·  " + eta + " left" : ""), "");
+                Say("Downloading " + (dlIndex + 1) + " of " + queue.Count + "  ·  " + shown + "%" + (eta != "" ? "  ·  " + eta + " left" : "") + "  ·  " + spd + "  ·  " + ar.Groups[4].Value + " connections  ·  " + it.Title, "");
                 return;
             }
             if (ariaRun && (line.Trim() == "" || Regex.IsMatch(line, @"^\s*(\*\*\* Download Progress Summary|={10,}|-{10,}|FILE: )"))) return;
@@ -671,13 +671,12 @@ namespace Dawnloader.Core
                 Match of = Regex.Match(m.Groups[2].Value, @"of\s+~?\s*(\S+)");
                 prog.Sample(pct, of.Success ? Fmtx.ParseSize(of.Groups[1].Value) : 0, sp.Success ? Fmtx.ParseSize(sp.Groups[1].Value) : 0);
                 string eta = prog.EtaSeconds >= 0 ? Fmtx.Eta(prog.EtaSeconds) : sp.Success && Regex.IsMatch(sp.Groups[2].Value, @"\d") ? sp.Groups[2].Value : "";
-                string extra = (sp.Success ? "  ·  " + sp.Groups[1].Value : "") + (eta != "" ? "  ·  " + eta + " left" : "");
                 string pl = plCount > 0 ? " (" + plIdx + "/" + plCount + ")" : "";
                 string rowEta = eta != "" ? "  ·  " + eta + " left" : "";
                 if (RowDue(pct >= 100)) SetItemStatus(it, (it.FastClip ? "Full video " : "Downloading ") + (int)Math.Round(prog.Fraction * 100) + "%" + pl + rowEta, "run");
                 double frac = plCount > 0 ? ((plIdx - 1) + prog.Fraction) / plCount : prog.Fraction;
                 Bar((dlIndex + frac * DlShare) / queue.Count);
-                Say("Downloading " + (dlIndex + 1) + " of " + queue.Count + ": " + it.Title + extra, "");
+                Say("Downloading " + (dlIndex + 1) + " of " + queue.Count + "  ·  " + (int)Math.Round(prog.Fraction * 100) + "%" + (eta != "" ? "  ·  " + eta + " left" : "") + (sp.Success ? "  ·  " + sp.Groups[1].Value : "") + "  ·  " + it.Title, "");
                 return;
             }
             L(line);
@@ -708,7 +707,7 @@ namespace Dawnloader.Core
                 if (cutDone >= 3 && splitWatch != null) left = "  ·  " + Fmtx.Eta(splitWatch.Elapsed.TotalSeconds / cutDone * (splitTotal - cutDone)) + " left";
                 SetItemStatus(it, "Splitting chapters " + n + " of " + splitTotal + left, "run");
                 Bar((dlIndex + DlShare + (1 - DlShare) * cutDone / splitTotal) / queue.Count);
-                Say("Downloading " + (dlIndex + 1) + " of " + queue.Count + ": " + it.Title + "  ·  splitting chapters " + n + " of " + splitTotal + left, "");
+                Say("Downloading " + (dlIndex + 1) + " of " + queue.Count + "  ·  splitting chapters " + n + " of " + splitTotal + left + "  ·  " + it.Title, "");
             }
             else if (line.StartsWith("[SplitChapters]") && !cm.Success) SetItemStatus(it, "Splitting into chapters...", "run");
             if (line.StartsWith("[Merger]")) SetItemStatus(it, "Joining video + audio...", "run");
@@ -744,9 +743,10 @@ namespace Dawnloader.Core
             double frac = secTotal > 0 ? (Math.Max(0, secIdx - 1) + within) / secTotal : 0;
             string left = "";
             if (secWatch != null && frac > 0.05) { double el = secWatch.Elapsed.TotalSeconds; left = "  ·  " + Fmtx.Eta(el / frac * (1 - frac)) + " left"; }
-            SetItemStatus(it, "Downloading chapter " + Math.Max(1, secIdx) + " of " + secTotal + "  ·  " + (int)Math.Round(frac * 100) + "%" + left, "run");
+            int pct = (int)Math.Round(frac * 100);
+            SetItemStatus(it, (secTotal > 1 ? "Chapter " + Math.Max(1, secIdx) + "/" + secTotal + "  ·  " : "Downloading  ") + pct + "%" + left, "run");   // short: the Status column is narrow
             Bar((dlIndex + frac) / queue.Count);
-            Say("Downloading " + (dlIndex + 1) + " of " + queue.Count + ": " + it.Title + "  ·  chapter " + Math.Max(1, secIdx) + " of " + secTotal + left, "");
+            Say("Downloading " + (dlIndex + 1) + " of " + queue.Count + "  ·  " + pct + "%" + (secTotal > 1 ? "  ·  chapter " + Math.Max(1, secIdx) + " of " + secTotal : "") + left + "  ·  " + it.Title, "");
         }
 
         volatile bool cutting, cutCancel; volatile Process cutProc;
