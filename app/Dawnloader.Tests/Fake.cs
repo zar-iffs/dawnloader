@@ -22,6 +22,7 @@ namespace Dawnloader.Tests
         public static string Setup(string tools)
         {
             if (tools == FakeBin && !File.Exists(Path.Combine(FakeBin, "yt-dlp"))) throw new Exception("sandbox fake yt-dlp missing: " + FakeBin);
+            Dawnloader.Core.Engine.UseSections = true;   // the range route is off in the app but still tested
             Environment.SetEnvironmentVariable("DAWNLOADER_TOOL_PATH", tools);
             Environment.SetEnvironmentVariable("DAWNLOADER_NO_UPDATE_CHECK", "1");   // tests that want the start check turn it back on
             string data = NewDir("data");

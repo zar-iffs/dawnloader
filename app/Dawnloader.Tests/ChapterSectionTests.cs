@@ -24,6 +24,28 @@ namespace Dawnloader.Tests
         }
 
         [AvaloniaFact]
+        public void TheAppDefaultCutsChaptersFromTheWholeVideoNotByRange()
+        {
+            try
+            {
+                string outDir; var w = Ready(VideoPodcast, out outDir); var it = w.Engine.Items[0];
+                Engine.UseSections = false;   // what the released app does
+                w.Engine.SetChapters(it, new[] { 2 });
+                var a = w.Engine.BuildArgs(it, w.Engine.Options(), null);
+                Assert.DoesNotContain("--download-sections", a); Assert.Contains("--split-chapters", a);
+                w.ClickDownload();
+                Assert.True(Fake.Wait(() => it.Done || (it.Status ?? "").StartsWith("Failed"), 60), it.Status);
+                Assert.True(it.Done, it.Status);
+                var files = Directory.GetFiles(Directory.GetDirectories(outDir).Single());
+                Assert.Single(files); Assert.StartsWith("02 - Main", Path.GetFileName(files[0]));
+                double len = Engine.ProbeSeconds(w.Engine.Ffmpeg, files[0]);
+                Assert.InRange(len, 2, 4.5);   // the chapter's own length (3 s), not the whole video's
+                w.Close();
+            }
+            finally { Engine.UseSections = true; Environment.SetEnvironmentVariable("FAKE_RATE", null); }
+        }
+
+        [AvaloniaFact]
         public void OnlyTheChosenChapterTimesAreRequested()
         {
             string outDir; var w = Ready(VideoPodcast, out outDir); var it = w.Engine.Items[0];

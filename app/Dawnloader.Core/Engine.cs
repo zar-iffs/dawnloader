@@ -790,7 +790,9 @@ namespace Dawnloader.Core
         }
 
         // some chapters chosen: only their time ranges are fetched (falls back to the whole video when the site refuses that)
-        public static bool Sections(Item it) { return it.ChapterSel != null && !it.IsPlaylist && !it.NoSections && !it.HasClip && it.Kind != "drive" && it.ChapterList.Count > 0; }
+        // off by default: ffmpeg range downloads stalled on some videos (0 KB, never finishing); the whole video is fetched and cut instead
+        public static bool UseSections = false;
+        public static bool Sections(Item it) { return UseSections && it.ChapterSel != null && !it.IsPlaylist && !it.NoSections && !it.HasClip && it.Kind != "drive" && it.ChapterList.Count > 0; }
         static string Num(double v) { return Math.Round(v, 3).ToString(CultureInfo.InvariantCulture); }
 
         // ---------------- chapter files: make each one a normal, seekable file
