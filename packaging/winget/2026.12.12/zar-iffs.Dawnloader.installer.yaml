@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
 PackageIdentifier: zar-iffs.Dawnloader
-PackageVersion: 2026.12.10
+PackageVersion: 2026.12.12
 InstallerType: zip
 NestedInstallerType: portable
 NestedInstallerFiles:
@@ -8,7 +8,7 @@ NestedInstallerFiles:
   PortableCommandAlias: dawnloader
 Installers:
 - Architecture: x64
-  InstallerUrl: https://github.com/zar-iffs/dawnloader/releases/download/v2026.12.10/Dawnloader-2026.12.10-windows.zip
-  InstallerSha256: AD0D191E02F38CE71902DC8333B6FABA18479E6D054C84B2A60BD95B579D7FB8
+  InstallerUrl: https://github.com/zar-iffs/dawnloader/releases/download/v2026.12.12/Dawnloader-2026.12.12-windows.zip
+  InstallerSha256: DE63DD428280A062059A19C28E0F3F161579CA50C63ACC8217A20765076AAE82
 ManifestType: installer
 ManifestVersion: 1.9.0
