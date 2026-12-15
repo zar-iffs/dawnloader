@@ -1,8 +1,8 @@
 **Dawnloader** - paste links, pick quality, click Download. One free, open-source app for **Windows, Linux and Mac**.
 
 ## Downloads (pick yours)
-- **Windows**: `Dawnloader-2026.12.15-windows.zip` - unzip, run `Dawnloader.exe`
-- **Linux (x64)**: `Dawnloader-2026.12.15-linux-x64.tar.gz` - extract, run `Dawnloader/Dawnloader`
+- **Windows**: `Dawnloader-2026.12.16-windows.zip` - unzip, run `Dawnloader.exe`
+- **Linux (x64)**: `Dawnloader-2026.12.16-linux-x64.tar.gz` - extract, run `Dawnloader/Dawnloader`
 - **Mac**: not built for this release; use the Mac files from 2026.12.10
 - **Windows with Scoop**: `scoop bucket add dawnloader https://github.com/zar-iffs/dawnloader` then `scoop install dawnloader`
 
@@ -28,7 +28,8 @@ On first start the app offers to download its helper tools (yt-dlp, ffmpeg, deno
 - **Updates**: once a day at start the app looks up the newest version number and tells you (switch in About). Nothing is downloaded until you click Update now (Windows and Linux; on Mac, download the new version yourself). Installed with Scoop: `scoop update dawnloader`.
 - Linux is x64 only. The Mac apps have not been tested on a real Mac yet.
 
-## New in 2026.12.15
+## New in 2026.12.16
+- **Chapters are much faster.** Only the chapters you tick are cut out of the downloaded video (one quick copy each). Before, every chapter of a long video was cut and the unwanted ones thrown away, and the cover was embedded in the whole file first.
 - **Chapters: back to the reliable way.** Picking chapters downloads the whole video and cuts the chosen chapters out of it (the range download stalled on some videos). Each chapter file is tidied so players show its own length and can seek. Slower for very long videos, but it finishes.
 - **Fixed: stuck at "Adding cover" when downloading chapters.** Chapter downloads no longer run the cover-art step that could stall; the chapter files still get their title tags.
 - **Fixed: window "Not Responding" at "Adding cover + tags" / tidying chapter files.** The tidy-up of the chapter files now runs in the background, so the window stays responsive and shows "Tidying chapter files 3 of 21".

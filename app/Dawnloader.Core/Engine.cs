@@ -558,7 +558,7 @@ namespace Dawnloader.Core
             curEA = extractorArgs;
             saw403 = false; sawBot = false; lastErr = null; plIdx = 0; plCount = 0; lastDest = null; plSkipped = 0; chapterFiles.Clear(); chapterNos.Clear(); splitFulls.Clear();
             prog.Reset(plCount > 0 ? -1 : it.Est, 1); destSeen = 0; splitTotal = 0; splitWatch = null;
-            secRun = Sections(it); secIdx = 0; secTotal = secRun ? it.ChapterSel.Count : 0; secLen = 0; chapTidyDone = false; placedSecs = new List<string>();
+            secRun = Sections(it); cutRun = CutPicks(it); secIdx = 0; secTotal = secRun ? it.ChapterSel.Count : 0; secLen = 0; chapTidyDone = false; placedSecs = new List<string>();
             splitExpected = !secRun && (it.ChapterSel != null || (Options().SplitChapters && it.Chapters > 1 && !it.HasClip));
             SetItemStatus(it, attempt > 0 ? "Retrying (" + attempt + "/" + Fallbacks.Length + ")..." : "Starting...", "run");
             var args = BuildArgs(it, Options(), extractorArgs);
@@ -620,13 +620,14 @@ namespace Dawnloader.Core
                 for (int ci = 0; ci < it.ChapterList.Count; ci++)
                     if (it.ChapterSel.Contains(ci + 1)) { a.Add("--download-sections"); a.Add("*" + Num(it.ChapterList[ci].Start) + "-" + Num(it.ChapterList[ci].End)); }
             }
+            else if (CutPicks(it)) { a.Add("-P"); a.Add(ChapTmp(it)); }   // the whole video lands in the temporary folder; PlaceCuts cuts the chosen chapters out of it
             else if ((o.SplitChapters || (it.ChapterSel != null && !it.IsPlaylist)) && clipTag == "")   // podcasts and long mixes, audio or video: one file per chapter, in a folder named after the video
             {
                 if (it.ChapterSel != null && !it.IsPlaylist) { a.Add("-P"); a.Add("chapter:" + ChapTmp(it)); }   // the chapters not wanted are cut here too, then discarded
                 a.Add("--split-chapters"); a.Add("-o");
                 a.Add((it.IsPlaylist ? "chapter:%(playlist_title|Single videos).80B/" : "chapter:") + "%(title).90B/%(section_number)02d - %(section_title).80B.%(ext)s");
             }
-            if (thumbOk && !Sections(it)) a.Add("--embed-thumbnail");   // not for chapter ranges: the cover step (mutagen) stalled on a range file; those keep their title tags
+            if (thumbOk && !Sections(it) && !CutPicks(it)) a.Add("--embed-thumbnail");   // no cover on a file that is only going to be cut up   // not for chapter ranges: the cover step (mutagen) stalled on a range file; those keep their title tags
             if (o.Thumb) a.Add("--embed-metadata");
             if (it.UseCookies) CookieArgs(o, a);
             if (extractorArgs != null) { a.Add("--extractor-args"); a.Add(extractorArgs); }
@@ -643,7 +644,7 @@ namespace Dawnloader.Core
         }
 
         readonly DlProgress prog = new DlProgress(); int destSeen, splitTotal; bool splitExpected; Stopwatch splitWatch;
-        bool secRun, chapTidyDone; int secIdx, secTotal; double secLen; Stopwatch secWatch; List<string> placedSecs = new List<string>();   // fetching only the chosen chapters: which one, of how many
+        bool secRun, cutRun, chapTidyDone; int secIdx, secTotal; double secLen; Stopwatch secWatch; List<string> placedSecs = new List<string>();   // fetching only the chosen chapters: which one, of how many
         double DlShare { get { return splitExpected ? 0.85 : 1.0; } }   // when chapters are cut afterwards, the last part of the bar is for that
 
         void OnDlLine(Item it, string line)
@@ -792,6 +793,8 @@ namespace Dawnloader.Core
         // some chapters chosen: only their time ranges are fetched (falls back to the whole video when the site refuses that)
         // off by default: ffmpeg range downloads stalled on some videos (0 KB, never finishing); the whole video is fetched and cut instead
         public static bool UseSections = false;
+        // some chapters ticked, whole video downloaded: Dawnloader cuts out only those (one ffmpeg copy each), not every chapter of a long video
+        public static bool CutPicks(Item it) { return it.ChapterSel != null && !it.IsPlaylist && !it.HasClip && it.ChapterList.Count > 0 && !Sections(it); }
         public static bool Sections(Item it) { return UseSections && it.ChapterSel != null && !it.IsPlaylist && !it.NoSections && !it.HasClip && it.Kind != "drive" && it.ChapterList.Count > 0; }
         static string Num(double v) { return Math.Round(v, 3).ToString(CultureInfo.InvariantCulture); }
 
@@ -832,6 +835,53 @@ namespace Dawnloader.Core
             catch { TryDel(tmp); return false; }
         }
 
+        // the whole video is in the temporary folder: each ticked chapter is copied out of it (no re-encoding) as "NN - <title>", seekable and with its own length
+        List<string> PlaceCuts(Item it)
+        {
+            string ct = ChapTmp(it); var placed = new List<string>();
+            if (!Directory.Exists(ct)) return placed;
+            string whole = null; long best = -1;
+            foreach (var f in Directory.GetFiles(ct, "*", SearchOption.AllDirectories))
+            {
+                string x = Path.GetExtension(f).ToLowerInvariant();
+                if (x == ".webp" || x == ".jpg" || x == ".png" || x == ".part" || x == ".ytdl" || x == ".vtt" || x == ".srt" || x == ".json") continue;
+                long len = new FileInfo(f).Length; if (len > best) { best = len; whole = f; }
+            }
+            if (whole == null) return placed;
+            string ext = Path.GetExtension(whole), folder = Web.Safe(it.Title ?? ""); if (folder.Length > 90) folder = folder.Substring(0, 90).TrimEnd(); if (folder == "") folder = "Chapters";
+            int n = 0, tot = it.ChapterSel.Count;
+            foreach (int no in it.ChapterSel.OrderBy(v => v))
+            {
+                if (no < 1 || no > it.ChapterList.Count) continue;
+                var ch = it.ChapterList[no - 1]; n++; int k = n;
+                ui(() => { if (!cancelAll) SetItemStatus(it, "Cutting chapter " + k + " of " + tot, "run"); });
+                string name = no.ToString("00") + " - " + Web.Safe(ch.Title == "" ? "Chapter " + no : ch.Title);
+                if (name.Length > 120) name = name.Substring(0, 120).TrimEnd();
+                string dest = Path.Combine(OutDir, folder, name + ext);
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                    var a = new List<string> { "-hide_banner", "-v", "error", "-y", "-ss", Num(ch.Start), "-i", whole, "-t", Num(Math.Max(1, ch.End - ch.Start)), "-map", "0", "-map_chapters", "-1", "-c", "copy" };
+                    if (ext != ".mkv" && ext != ".webm" && ext != ".mp3" && ext != ".opus" && ext != ".wav" && ext != ".flac") { a.Add("-movflags"); a.Add("+faststart"); }
+                    a.Add(dest);
+                    if (Ffmpeg != null && RunFf(a.ToArray(), null) == 0 && File.Exists(dest) && new FileInfo(dest).Length > 0)
+                    {
+                        placed.Add(dest); double got = ProbeSeconds(Ffmpeg, dest);
+                        LB("Chapter file " + Path.GetFileName(dest) + ": length " + (got >= 0 ? Fmtx.Dur(got) : "?") + " (chapter is " + Fmtx.Dur(ch.End - ch.Start) + ")");
+                    }
+                    else { TryDel(dest); LB("Could not cut chapter " + no + " out of the video."); }
+                }
+                catch (Exception ex) { LB("Could not cut chapter " + no + ": " + ex.Message); }
+            }
+            if (placed.Count == 0)   // nothing could be cut: keep the whole video rather than lose the download
+            {
+                try { string d = Path.Combine(OutDir, Path.GetFileName(whole)); File.Move(whole, d, true); placed.Add(d); LB("Kept the whole video instead."); } catch (Exception ex) { LB("Could not keep the whole video: " + ex.Message); }
+            }
+            CleanChapTmp(it);
+            placed.Sort(StringComparer.Ordinal);
+            return placed;
+        }
+
         // the chosen ranges arrived as "<video title>/<start second>.<ext>" in the temporary folder: each becomes "NN - <chapter title>.<ext>" in the video's folder
         List<string> PlaceSections(Item it)
         {
@@ -870,10 +920,10 @@ namespace Dawnloader.Core
         void OnDlExitDone(Item it, int code)
         {
             var o = Options();
-            if (code == 0 && !chapTidyDone && (secRun || chapterFiles.Any(File.Exists)))
+            if (code == 0 && !chapTidyDone && (secRun || cutRun || chapterFiles.Any(File.Exists)))
             {
                 // moving and tidying the chapter files (ffmpeg, one per file) can take minutes with many chapters: not on the window's thread
-                var files = new List<string>(chapterFiles); bool sec = secRun; int tot = sec ? it.ChapterSel.Count : files.Count;
+                var files = new List<string>(chapterFiles); bool sec = secRun, cut = cutRun; int tot = sec || cut ? it.ChapterSel.Count : files.Count;
                 it.Done = false; outDirSnap = OutDir;
                 SetItemStatus(it, "Tidying chapter files...", "run");
                 Say("Downloading " + (dlIndex + 1) + " of " + queue.Count + "  ·  tidying the chapter files  ·  " + it.Title, "");
@@ -883,6 +933,7 @@ namespace Dawnloader.Core
                     try
                     {
                         if (sec) placed = PlaceSections(it);
+                        else if (cut) placed = PlaceCuts(it);
                         else { int n = 0; foreach (var f in files) { if (!File.Exists(f)) continue; n++; int k = n; ui(() => { if (!cancelAll) SetItemStatus(it, "Tidying chapter files " + k + " of " + tot, "run"); }); TidyMedia(f); } }
                     }
                     catch (Exception ex) { LB("Tidying the chapter files failed: " + ex.Message); }
@@ -896,7 +947,7 @@ namespace Dawnloader.Core
                 it.Done = true;
                 string full = lastDest == null ? null : (Path.IsPathRooted(lastDest) ? lastDest : Path.Combine(OutDir, lastDest));
                 int chapters = 0;
-                if (secRun) { chapterFiles.Clear(); chapterFiles.AddRange(placedSecs); chapterNos.Clear(); splitFulls.Clear(); }
+                if (secRun || cutRun) { chapterFiles.Clear(); chapterFiles.AddRange(placedSecs); chapterNos.Clear(); splitFulls.Clear(); }
                 else if (it.ChapterSel != null)   // only some chapters were wanted: all were cut into a temporary folder, the chosen ones move out of it, the rest go with the folder
                 {
                     string ct = ChapTmp(it); var kept = new List<string>();

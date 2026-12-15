@@ -32,7 +32,7 @@ namespace Dawnloader.Tests
                 Engine.UseSections = false;   // what the released app does
                 w.Engine.SetChapters(it, new[] { 2 });
                 var a = w.Engine.BuildArgs(it, w.Engine.Options(), null);
-                Assert.DoesNotContain("--download-sections", a); Assert.Contains("--split-chapters", a);
+                Assert.DoesNotContain("--download-sections", a); Assert.DoesNotContain("--split-chapters", a);   // whole video once, then only the ticked chapter is cut
                 w.ClickDownload();
                 Assert.True(Fake.Wait(() => it.Done || (it.Status ?? "").StartsWith("Failed"), 60), it.Status);
                 Assert.True(it.Done, it.Status);
