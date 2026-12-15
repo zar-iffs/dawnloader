@@ -791,6 +791,43 @@ namespace Dawnloader.Core
         public static bool Sections(Item it) { return it.ChapterSel != null && !it.IsPlaylist && !it.NoSections && !it.HasClip && it.Kind != "drive" && it.ChapterList.Count > 0; }
         static string Num(double v) { return Math.Round(v, 3).ToString(CultureInfo.InvariantCulture); }
 
+        // ---------------- chapter files: make each one a normal, seekable file
+        // A range cut from a long video can come out fragmented (no seek index) and carrying the chapter list of the WHOLE video,
+        // so players showed the full length and could not seek. Copy it into a fresh file (nothing re-encoded): index up front, no foreign chapters.
+        public static double ProbeSeconds(string ffmpeg, string file)
+        {
+            try
+            {
+                var psi = new ProcessStartInfo(ffmpeg) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
+                psi.ArgumentList.Add("-hide_banner"); psi.ArgumentList.Add("-i"); psi.ArgumentList.Add(file);
+                using (var p = Process.Start(psi))
+                {
+                    p.StandardOutput.ReadToEnd(); string err = p.StandardError.ReadToEnd(); p.WaitForExit();
+                    var m = Regex.Match(err, @"Duration: (\d+):(\d+):([\d.]+)");
+                    return m.Success ? int.Parse(m.Groups[1].Value) * 3600 + int.Parse(m.Groups[2].Value) * 60 + double.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture) : -1;
+                }
+            }
+            catch { return -1; }
+        }
+
+        public bool TidyMedia(string file)
+        {
+            if (Ffmpeg == null || !File.Exists(file)) return false;
+            string ext = Path.GetExtension(file).ToLowerInvariant();
+            if (ext != ".mp4" && ext != ".m4a" && ext != ".mov" && ext != ".mkv" && ext != ".webm") return true;   // other formats have no such problem
+            string tmp = Path.Combine(Path.GetDirectoryName(file), Path.GetFileNameWithoutExtension(file) + ".tidy" + ext);
+            try
+            {
+                var a = new List<string> { "-hide_banner", "-v", "error", "-y", "-i", file, "-map", "0", "-map_chapters", "-1", "-c", "copy" };
+                if (ext != ".mkv" && ext != ".webm") { a.Add("-movflags"); a.Add("+faststart"); }
+                a.Add(tmp);
+                if (RunFf(a.ToArray(), null) != 0 || !File.Exists(tmp) || new FileInfo(tmp).Length == 0) { TryDel(tmp); return false; }
+                File.Move(tmp, file, true);
+                return true;
+            }
+            catch { TryDel(tmp); return false; }
+        }
+
         // the chosen ranges arrived as "<video title>/<start second>.<ext>" in the temporary folder: each becomes "NN - <chapter title>.<ext>" in the video's folder
         List<string> PlaceSections(Item it)
         {
@@ -806,7 +843,16 @@ namespace Dawnloader.Core
                 string name = no.ToString("00") + " - " + Web.Safe(it.ChapterList[no - 1].Title == "" ? "Chapter " + no : it.ChapterList[no - 1].Title);
                 if (name.Length > 120) name = name.Substring(0, 120).TrimEnd();
                 string dest = Path.Combine(OutDir, rel, name + Path.GetExtension(f));
-                try { Directory.CreateDirectory(Path.GetDirectoryName(dest)); File.Move(f, dest, true); placed.Add(dest); }
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(dest)); File.Move(f, dest, true); placed.Add(dest);
+                    double before = Ffmpeg != null ? ProbeSeconds(Ffmpeg, dest) : -1;
+                    bool ok = TidyMedia(dest);
+                    double after = Ffmpeg != null ? ProbeSeconds(Ffmpeg, dest) : -1;
+                    double want = it.ChapterList[no - 1].End - it.ChapterList[no - 1].Start;
+                    string nm = Path.GetFileName(dest), d1 = before >= 0 ? Fmtx.Dur(before) : "?", d2 = after >= 0 ? Fmtx.Dur(after) : "?";
+                    L("Chapter file " + nm + ": length " + d1 + (ok && before >= 0 && Math.Abs(before - after) > 1 ? " -> " + d2 : "") + " (chapter is " + Fmtx.Dur(want) + ")" + (ok ? "" : "; could not tidy it"));
+                }
                 catch (Exception ex) { L("Could not move " + f + ": " + ex.Message); }
             }
             CleanChapTmp(it);
@@ -842,6 +888,7 @@ namespace Dawnloader.Core
                     chapterFiles.Clear(); chapterFiles.AddRange(kept); chapterNos.Clear();
                     if (kept.Count == 0 || !kept.Any(f => f.StartsWith(ct))) CleanChapTmp(it);
                 }
+                if (!secRun) foreach (var f in chapterFiles) if (File.Exists(f)) TidyMedia(f);   // cut by yt-dlp from the whole file: same tidy-up (sections did it already)
                 if (chapterFiles.Count > 0)   // the chapter files are the result: the whole-length file they were cut from goes
                 {
                     foreach (var f in chapterFiles) if (File.Exists(f)) chapters++;
