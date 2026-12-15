@@ -13,9 +13,9 @@ namespace Dawnloader.Tests
     {
         const string VideoPodcast = "https://www.youtube.com/watch?v=chapv1abcd";   // 3 chapters: 0-3 Intro, 3-6 "Main: topic/one?", 6-9 Outro
 
-        static MainWindow Ready(string link, out string outDir)
+        static MainWindow Ready(string link, out string outDir, string tools = Fake.FakeBin)
         {
-            Fake.Setup(Fake.FakeBin); Fake.MediaServer();
+            Fake.Setup(tools); Fake.MediaServer();
             Environment.SetEnvironmentVariable("FAKE_RATE", "2M");
             var w = new MainWindow(); w.Show(); outDir = Fake.NewDir("out"); w.OutDirText = outDir; w.PickVideo();
             w.SetLinksText(link); w.FlushLinks();
@@ -77,6 +77,29 @@ namespace Dawnloader.Tests
             Assert.Matches(@"^Downloading 1 of 1  ·  \d+%  ·  chapter \d of 2  ·  .* left  ·  ", lineSeen);
             Assert.True(Fake.Wait(() => it.Done, 60), it.Status);
             w.Close(); Environment.SetEnvironmentVariable("FAKE_RATE", null);
+        }
+        // the tidy-up of the chapter files runs in the background: the window must keep updating while it works (it froze with 21 chapters)
+        [AvaloniaFact]
+        public void TheWindowKeepsRespondingWhileTheChapterFilesAreTidied()
+        {
+            try
+            {
+                // a tool folder where every tidy-up ffmpeg call takes a second
+                string bin = Fake.NewDir("slowbin");
+                File.Copy(Path.Combine(Fake.FakeBin, "yt-dlp"), Path.Combine(bin, "yt-dlp"));
+                File.WriteAllText(Path.Combine(bin, "ffmpeg"), "#!/bin/bash\ncase \"$*\" in *map_chapters*) sleep 1.2;; esac\nexec /usr/local/bin/ffmpeg \"$@\"\n");
+                foreach (var f in new[] { "yt-dlp", "ffmpeg" }) File.SetUnixFileMode(Path.Combine(bin, f), (UnixFileMode)0x1ED);
+                string outDir; var w = Ready(VideoPodcast, out outDir, bin); var it = w.Engine.Items[0];
+                w.SplitChapters = true;
+                w.ClickDownload();
+                var seen = new System.Collections.Generic.HashSet<string>();
+                Fake.Wait(() => { var st = it.Status ?? ""; if (st.StartsWith("Tidying chapter files")) seen.Add(st); return it.Done; }, 90);
+                Assert.True(it.Done, it.Status);
+                Assert.True(seen.Count >= 2, "the status never moved on while tidying: " + string.Join(" | ", seen));
+                Assert.Equal(3, Directory.GetFiles(Directory.GetDirectories(outDir).Single()).Length);
+                w.Close();
+            }
+            finally { Environment.SetEnvironmentVariable("FAKE_RATE", null); }
         }
     }
 }

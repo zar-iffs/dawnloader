@@ -20,7 +20,8 @@ namespace Dawnloader.Core
         readonly Action<Action> ui;
         public Func<Opts> Options = () => new Opts();
         public Func<string> OutDirSource = () => Platform.DefaultDownloads;
-        public string OutDir { get { return (OutDirSource() ?? "").Trim().TrimEnd('\\', '/'); } }
+        volatile string outDirSnap;   // the save folder, read once on the window's thread while the chapter files are tidied in the background
+        public string OutDir { get { return outDirSnap ?? (OutDirSource() ?? "").Trim().TrimEnd('\\', '/'); } }
 
         public event Action<Item> Changed;                 // a row's text, status or picture changed
         public event Action ListChanged;                   // rows were added or removed
@@ -33,6 +34,7 @@ namespace Dawnloader.Core
         public Engine(Action<Action> ui) { this.ui = ui; }
 
         void L(string s) { if (Log != null) Log(s); }
+        void LB(string s) { ui(() => L(s)); }   // from a background thread
         void Say(string s, string kind) { if (Status != null) Status(s, kind); }
         void Bar(double v) { if (Progress != null) Progress(Math.Max(0, Math.Min(1, v))); }
         void Touch(Item it) { if (Changed != null) Changed(it); }
@@ -556,7 +558,7 @@ namespace Dawnloader.Core
             curEA = extractorArgs;
             saw403 = false; sawBot = false; lastErr = null; plIdx = 0; plCount = 0; lastDest = null; plSkipped = 0; chapterFiles.Clear(); chapterNos.Clear(); splitFulls.Clear();
             prog.Reset(plCount > 0 ? -1 : it.Est, 1); destSeen = 0; splitTotal = 0; splitWatch = null;
-            secRun = Sections(it); secIdx = 0; secTotal = secRun ? it.ChapterSel.Count : 0; secLen = 0;
+            secRun = Sections(it); secIdx = 0; secTotal = secRun ? it.ChapterSel.Count : 0; secLen = 0; chapTidyDone = false; placedSecs = new List<string>();
             splitExpected = !secRun && (it.ChapterSel != null || (Options().SplitChapters && it.Chapters > 1 && !it.HasClip));
             SetItemStatus(it, attempt > 0 ? "Retrying (" + attempt + "/" + Fallbacks.Length + ")..." : "Starting...", "run");
             var args = BuildArgs(it, Options(), extractorArgs);
@@ -641,7 +643,7 @@ namespace Dawnloader.Core
         }
 
         readonly DlProgress prog = new DlProgress(); int destSeen, splitTotal; bool splitExpected; Stopwatch splitWatch;
-        bool secRun; int secIdx, secTotal; double secLen; Stopwatch secWatch;   // fetching only the chosen chapters: which one, of how many
+        bool secRun, chapTidyDone; int secIdx, secTotal; double secLen; Stopwatch secWatch; List<string> placedSecs = new List<string>();   // fetching only the chosen chapters: which one, of how many
         double DlShare { get { return splitExpected ? 0.85 : 1.0; } }   // when chapters are cut afterwards, the last part of the bar is for that
 
         void OnDlLine(Item it, string line)
@@ -851,9 +853,9 @@ namespace Dawnloader.Core
                     double after = Ffmpeg != null ? ProbeSeconds(Ffmpeg, dest) : -1;
                     double want = it.ChapterList[no - 1].End - it.ChapterList[no - 1].Start;
                     string nm = Path.GetFileName(dest), d1 = before >= 0 ? Fmtx.Dur(before) : "?", d2 = after >= 0 ? Fmtx.Dur(after) : "?";
-                    L("Chapter file " + nm + ": length " + d1 + (ok && before >= 0 && Math.Abs(before - after) > 1 ? " -> " + d2 : "") + " (chapter is " + Fmtx.Dur(want) + ")" + (ok ? "" : "; could not tidy it"));
+                    LB("Chapter file " + nm + ": length " + d1 + (ok && before >= 0 && Math.Abs(before - after) > 1 ? " -> " + d2 : "") + " (chapter is " + Fmtx.Dur(want) + ")" + (ok ? "" : "; could not tidy it"));
                 }
-                catch (Exception ex) { L("Could not move " + f + ": " + ex.Message); }
+                catch (Exception ex) { LB("Could not move " + f + ": " + ex.Message); }
             }
             CleanChapTmp(it);
             placed.Sort(StringComparer.Ordinal);
@@ -861,18 +863,38 @@ namespace Dawnloader.Core
         }
 
         string ChapTmp(Item it) { return Path.Combine(OutDir, ".dawnloader-chapters-" + Regex.Replace(it.Id != "" ? it.Id : Math.Abs(it.Url.GetHashCode()).ToString(), @"[^\w-]", "_")); }
-        void CleanChapTmp(Item it) { try { string d = ChapTmp(it); if (Directory.Exists(d)) Directory.Delete(d, true); } catch (Exception ex) { L("Could not remove the temporary folder: " + ex.Message); } }
+        void CleanChapTmp(Item it) { try { string d = ChapTmp(it); if (Directory.Exists(d)) Directory.Delete(d, true); } catch (Exception ex) { LB("Could not remove the temporary folder: " + ex.Message); } }
 
         void OnDlExitDone(Item it, int code)
         {
             var o = Options();
+            if (code == 0 && !chapTidyDone && (secRun || chapterFiles.Any(File.Exists)))
+            {
+                // moving and tidying the chapter files (ffmpeg, one per file) can take minutes with many chapters: not on the window's thread
+                var files = new List<string>(chapterFiles); bool sec = secRun; int tot = sec ? it.ChapterSel.Count : files.Count;
+                it.Done = false; outDirSnap = OutDir;
+                SetItemStatus(it, "Tidying chapter files...", "run");
+                Say("Downloading " + (dlIndex + 1) + " of " + queue.Count + "  ·  tidying the chapter files  ·  " + it.Title, "");
+                System.Threading.Tasks.Task.Run(() =>
+                {
+                    List<string> placed = null;
+                    try
+                    {
+                        if (sec) placed = PlaceSections(it);
+                        else { int n = 0; foreach (var f in files) { if (!File.Exists(f)) continue; n++; int k = n; ui(() => { if (!cancelAll) SetItemStatus(it, "Tidying chapter files " + k + " of " + tot, "run"); }); TidyMedia(f); } }
+                    }
+                    catch (Exception ex) { LB("Tidying the chapter files failed: " + ex.Message); }
+                    ui(() => { outDirSnap = null; if (placed != null) placedSecs = placed; chapTidyDone = true; OnDlExitDone(it, code); });
+                });
+                return;
+            }
             if (code != 0 && it.ChapterSel != null) CleanChapTmp(it);
             if (code == 0)
             {
                 it.Done = true;
                 string full = lastDest == null ? null : (Path.IsPathRooted(lastDest) ? lastDest : Path.Combine(OutDir, lastDest));
                 int chapters = 0;
-                if (secRun) { chapterFiles.Clear(); chapterFiles.AddRange(PlaceSections(it)); chapterNos.Clear(); splitFulls.Clear(); }
+                if (secRun) { chapterFiles.Clear(); chapterFiles.AddRange(placedSecs); chapterNos.Clear(); splitFulls.Clear(); }
                 else if (it.ChapterSel != null)   // only some chapters were wanted: all were cut into a temporary folder, the chosen ones move out of it, the rest go with the folder
                 {
                     string ct = ChapTmp(it); var kept = new List<string>();
@@ -888,7 +910,6 @@ namespace Dawnloader.Core
                     chapterFiles.Clear(); chapterFiles.AddRange(kept); chapterNos.Clear();
                     if (kept.Count == 0 || !kept.Any(f => f.StartsWith(ct))) CleanChapTmp(it);
                 }
-                if (!secRun) foreach (var f in chapterFiles) if (File.Exists(f)) TidyMedia(f);   // cut by yt-dlp from the whole file: same tidy-up (sections did it already)
                 if (chapterFiles.Count > 0)   // the chapter files are the result: the whole-length file they were cut from goes
                 {
                     foreach (var f in chapterFiles) if (File.Exists(f)) chapters++;
